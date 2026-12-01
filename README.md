@@ -25,3 +25,6 @@ Pouze ruční aktualizace tlačítkem Vyhledat informace, bez automatického pl�
 - Ověřit originální text, čas, jednotky a odkazy; chybějící údaje označit.
 - Ověřit ruční aktualizaci, offline stav a blokování webového přístupu.
 - Sestavit APK pomocí GitHub Actions a otestovat na Androidu. Nevydávat prototyp nebo neověřenou úplnost za hotový produkt.
+
+## Upřesnění zdroje
+Uživatelem určený primární zdroj nizozemských plavebních hlášení: https://www.vaarweginformatie.nl/frp/home . Ověřit načítání dynamického obsahu prostřednictvím Android WebView a dostupnost originálních PDF; nepovažovat prázdné HTML za absenci hlášení. Zachovat ostatní zdroje a ruční aktualizaci.
