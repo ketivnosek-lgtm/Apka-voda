@@ -4,3 +4,5 @@ android { namespace 'cz.apkavoda'; compileSdk 35
 }
 
 dependencies { implementation 'org.jsoup:jsoup:1.18.3' }
+
+dependencies { implementation 'com.google.mlkit:translate:17.0.3' }
