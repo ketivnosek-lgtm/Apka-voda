@@ -1,7 +1,7 @@
 # Apka voda — závazné zadání Android APK
 
 ## Účel
-Automatický sběrač veřejných webových informací, nikoli analytický nástroj. Vyhledávat na internetu, otevírat výsledky, kopírovat originální texty, tabulky a čísla a zobrazovat je na jediné posuvné stránce. Bez AI, Firebase, vlastního serveru, registrace, předplatného, placených služeb a API klíčů. Nepodmiňovat funkčnost pevným seznamem URL jednotlivých stránek; použít vyhledávací dotazy a veřejné stránky, dokumenty či tabulky. Žádné vlastní výpočty, překlady, interpretace ani hodnocení.
+Automatický sběrač veřejných webových informací, nikoli analytický nástroj. Vyhledávat na internetu, otevírat výsledky, kopírovat originální texty, tabulky a čísla a zobrazovat je na jediné posuvné stránce. Bez AI kromě offline překladu Google ML Kit, bez Firebase, vlastního serveru, registrace, předplatného, placených služeb a API klíčů. Nepodmiňovat funkčnost pevným seznamem URL jednotlivých stránek; použít vyhledávací dotazy a veřejné stránky, dokumenty či tabulky. Žádné vlastní výpočty, interpretace ani hodnocení. Povolen český překlad vedle nezměněného originálu.
 
 ## 1. Plavební hlášení
 Europoort, Mississippihaven, Dintelhaven, celý Hartelkanaal, celá Oude Maas, Dordrecht, celá Beneden Merwede, celá Boven Merwede, celá Nieuwe Merwede, Hollandsch Diep včetně Moerdijkbrug až po Volkeraksluizen, celý Waal, celý Bijlandsch Kanaal, Boven-Rijn, Lobith, celý německý Rýn od hranice až po Duisburg včetně přístavů Duisburg a Schwelgern.
@@ -27,4 +27,7 @@ Pouze ruční aktualizace tlačítkem Vyhledat informace, bez automatického pl�
 - Sestavit APK pomocí GitHub Actions a otestovat na Androidu. Nevydávat prototyp nebo neověřenou úplnost za hotový produkt.
 
 ## Upřesnění zdroje
-Uživatelem určený primární zdroj nizozemských plavebních hlášení: https://www.vaarweginformatie.nl/frp/home . Ověřit načítání dynamického obsahu prostřednictvím Android WebView a dostupnost originálních PDF; nepovažovat prázdné HTML za absenci hlášení. Zachovat ostatní zdroje a ruční aktualizaci.
+Uživatelem určený primární zdroj nizozemských plavebních hlášení: https://www.vaarweginformatie.nl/frp/home . Ověřit načítání dynamického obsahu prostřednictvím Android WebView a čtení vykresleného HTML; nepovažovat prázdné HTML za absenci hlášení. Zachovat ostatní zdroje a ruční aktualizaci.
+
+## Schválené změny 1.12.2026
+Pro každý zdroj použít individuální metodu podle skutečné struktury webu. Android WebView pro dynamické stránky; přednostně číst vykreslené HTML, nikoli vyžadovat PDF/XML. Google ML Kit on-device translation NL/DE → CS, bez klíče a předplatného, modely stáhnout při použití. Zachovat originál, označit strojový překlad a atribuci Google; selhání překladu nesmí odstranit originál. AI pouze pro překlad. Ověřit funkčnost na Androidu.
