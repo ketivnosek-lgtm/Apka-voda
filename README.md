@@ -1,0 +1,27 @@
+# Apka voda — závazné zadání Android APK
+
+## Účel
+Automatický sběrač veřejných webových informací, nikoli analytický nástroj. Vyhledávat na internetu, otevírat výsledky, kopírovat originální texty, tabulky a čísla a zobrazovat je na jediné posuvné stránce. Bez AI, Firebase, vlastního serveru, registrace, předplatného, placených služeb a API klíčů. Nepodmiňovat funkčnost pevným seznamem URL jednotlivých stránek; použít vyhledávací dotazy a veřejné stránky, dokumenty či tabulky. Žádné vlastní výpočty, překlady, interpretace ani hodnocení.
+
+## 1. Plavební hlášení
+Europoort, Mississippihaven, Dintelhaven, celý Hartelkanaal, celá Oude Maas, Dordrecht, celá Beneden Merwede, celá Boven Merwede, celá Nieuwe Merwede, Hollandsch Diep včetně Moerdijkbrug až po Volkeraksluizen, celý Waal, celý Bijlandsch Kanaal, Boven-Rijn, Lobith, celý německý Rýn od hranice až po Duisburg včetně přístavů Duisburg a Schwelgern.
+Všechna platná i plánovaná hlášení všech druhů pro celé uvedené vodní cesty, nikoli jen vybrané mosty. Originální úplný text, číslo hlášení, platnost, zdroj, pokud zveřejněny. Procházet i další stránky výsledků a dlouhodobá hlášení. Oficiální zdroje zejména Rijkswaterstaat/Vaarweginformatie, Port of Rotterdam BAS/PIN, EuRIS, ELWIS. Nevyřazovat hlášení podle subjektivní důležitosti.
+
+## 2. Vodní stavy a MGD
+Duisburg-Ruhrort (cm místního pegelu), Lobith a Nijmegen (cm NAP): aktuální hodnoty, čas měření, zveřejněná změna za 24 h, tendence a dostupná předpověď 24/48/72 h. MGD (Minst Gepeilde Diepte) pro celý Waal, všechny zveřejněné úseky, říční kilometry, hloubka, datum/čas. MGD není garantovaná hloubka. Nic nedopočítávat.
+
+## 3. Počasí
+Europoort, Maasvlakte, Hoek van Holland, Rotterdam, Rotterdam Airport, Dordrecht, Gorinchem, Nijmegen, Duisburg, Schwelgern. Teplota, směr větru, síla Bft a km/h, nárazy, srážky, dohlednost, mlha, bouřky, námraza, výstrahy. Předpověď 24 h po šestihodinových intervalech od 06:00 a další dva dny, pokud zveřejněno. KNMI, DWD a další veřejné zdroje.
+
+## 4. Příliv a odliv
+Hoek van Holland, Europoort, Dintelhaven, Rotterdam, Oude Maas u Spijkenisserbrug, Dordrecht, Gorinchem, Moerdijk. Všechny HW/LW daného dne, časy místní, výšky cm NAP, zveřejněná skutečná předpověď hladiny s meteorologickým vlivem. Rozlišit astronomické údaje a předpověď, označit případný náhradní vodočet. Nezaměňovat HW/LW za obrat proudu.
+
+## 5. Provoz
+Denní aktualizace v 06:00 místního času (Android může odložit běh na pozadí), ruční aktualizace, jedna posuvná stránka, čas aktualizace a odkazy u zdrojů, lokální uložení posledních dat. Nedostupné, neověřené a zastaralé údaje jasně označit; chyba načtení nikdy neznamená volnou plavbu. Žádná vymyšlená data. Nepřepisovat platné uložené údaje prázdným výsledkem.
+
+## 6. Akceptační testy před vydáním
+- Ověřit každou vodní cestu samostatně, úplnost platných a plánovaných hlášení včetně stránkování proti oficiálním registrům.
+- Ověřit všechny tři vodočty, všechny úseky MGD, všechna místa počasí a přílivu proti originálům.
+- Ověřit originální text, čas, jednotky a odkazy; chybějící údaje označit.
+- Ověřit ruční i automatickou aktualizaci, offline stav a blokování webového přístupu.
+- Sestavit APK pomocí GitHub Actions a otestovat na Androidu. Nevydávat prototyp nebo neověřenou úplnost za hotový produkt.
