@@ -65,12 +65,25 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl("https://www.vaarweginformatie.nl/frp/home");
  });
- try{return done.get(32,TimeUnit.SECONDS);}catch(Exception e){return "";}
+ try{
+ String links=done.get(32,TimeUnit.SECONDS);
+ StringBuilder out=new StringBuilder();
+ for(String url:links.split("\\n")){
+ if(!url.startsWith("https://www.vaarweginformatie.nl/frp/nts/FTM/"))continue;
+ try{
+ Document d=Jsoup.connect(url).timeout(15000).get();
+ String value=d.body().wholeText().trim();
+ if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&value.toLowerCase(Locale.ROOT).contains(place.toLowerCase(Locale.ROOT)))
+ out.append(url).append("\n").append(value).append("\n\n");
+ }catch(Exception e){android.util.Log.w("ApkaVoda","Notice detail",e);}
+ }
+ return out.length()==0?"":"Neověřená úplnost seznamu — "+new Date()+"\n"+out;
+ }catch(Exception e){return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
  void poll(android.webkit.WebView view,CompletableFuture<String> done,String place,int attempt){
  if(done.isDone()||view!=browser)return;
- String script="(function(){let a=Array.from(document.querySelectorAll('a[href]'));return JSON.stringify({links:a.filter(x=>x.href.includes('/nts/')).map(x=>({url:x.href,text:x.innerText})),text:document.body?document.body.innerText:''});})()";
+ String script="(function(){let a=Array.from(document.querySelectorAll('a[href]'));if(!a.some(x=>x.href.includes('/nts/FTM/'))&&!window.__noticeClicked){let b=Array.from(document.querySelectorAll('a,button,[role=button]')).find(x=>x.innerText.trim()==='Alle berichten');if(b){window.__noticeClicked=true;b.click();}}return JSON.stringify({links:a.filter(x=>x.href.includes('/nts/')).map(x=>({url:x.href,text:x.innerText})),text:document.body?document.body.innerText:''});})()";
  view.evaluateJavascript(script,raw->{
  if(done.isDone())return;
  try{
@@ -82,9 +95,9 @@ public class MainActivity extends Activity {
  org.json.JSONObject link=links.getJSONObject(k);
  String url=link.getString("url"), label=link.getString("text");
  if(!"www.vaarweginformatie.nl".equals(URI.create(url).getHost()))continue;
- if(label.toLowerCase(Locale.ROOT).contains(place.toLowerCase(Locale.ROOT)))matches.append(label).append("\\n").append(url).append("\\n");
+ if(url.contains("/nts/FTM/"))matches.append(url).append("\n");
  }
- if(matches.length()>0){done.complete("Neověřený seznam odkazů, nikoli úplná hlášení — "+new Date()+"\\n"+matches);return;}
+ if(matches.length()>0){done.complete(matches.toString());return;}
  }catch(Exception e){android.util.Log.w("ApkaVoda","WebView",e);}
  if(attempt>=9){done.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1),2500);
