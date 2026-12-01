@@ -17,11 +17,11 @@ Europoort, Maasvlakte, Hoek van Holland, Rotterdam, Rotterdam Airport, Dordrecht
 Hoek van Holland, Europoort, Dintelhaven, Rotterdam, Oude Maas u Spijkenisserbrug, Dordrecht, Gorinchem, Moerdijk. Všechny HW/LW daného dne, časy místní, výšky cm NAP, zveřejněná skutečná předpověď hladiny s meteorologickým vlivem. Rozlišit astronomické údaje a předpověď, označit případný náhradní vodočet. Nezaměňovat HW/LW za obrat proudu.
 
 ## 5. Provoz
-Denní aktualizace v 06:00 místního času (Android může odložit běh na pozadí), ruční aktualizace, jedna posuvná stránka, čas aktualizace a odkazy u zdrojů, lokální uložení posledních dat. Nedostupné, neověřené a zastaralé údaje jasně označit; chyba načtení nikdy neznamená volnou plavbu. Žádná vymyšlená data. Nepřepisovat platné uložené údaje prázdným výsledkem.
+Pouze ruční aktualizace tlačítkem Vyhledat informace, bez automatického plánování, jedna posuvná stránka, čas aktualizace a odkazy u zdrojů, lokální uložení posledních dat. Nedostupné, neověřené a zastaralé údaje jasně označit; chyba načtení nikdy neznamená volnou plavbu. Žádná vymyšlená data. Nepřepisovat platné uložené údaje prázdným výsledkem.
 
 ## 6. Akceptační testy před vydáním
 - Ověřit každou vodní cestu samostatně, úplnost platných a plánovaných hlášení včetně stránkování proti oficiálním registrům.
 - Ověřit všechny tři vodočty, všechny úseky MGD, všechna místa počasí a přílivu proti originálům.
 - Ověřit originální text, čas, jednotky a odkazy; chybějící údaje označit.
-- Ověřit ruční i automatickou aktualizaci, offline stav a blokování webového přístupu.
+- Ověřit ruční aktualizaci, offline stav a blokování webového přístupu.
 - Sestavit APK pomocí GitHub Actions a otestovat na Androidu. Nevydávat prototyp nebo neověřenou úplnost za hotový produkt.
