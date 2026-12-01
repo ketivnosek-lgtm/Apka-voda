@@ -20,7 +20,32 @@ public class MainActivity extends Activity {
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
  public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],getPreferences(0).getString(i+":"+j,"Data nedostupná"));button.setOnClickListener(v->refresh());}
- void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setPadding(0,16,0,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);}
+ void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setPadding(0,16,0,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);
+ if(value.contains("https://")){Button translate=new Button(this);translate.setText("Přeložit do češtiny");body.addView(translate);TextView translated=new TextView(this);translated.setTextIsSelectable(true);body.addView(translated);translate.setOnClickListener(v->{String lang=title.contains("Duisburg")||title.contains("Schwelgern")||title.contains("Rhein Grenze")?"de":"nl";translateText(value,lang,translated,translate);});}
+ }
+ void translateText(String original,String lang,TextView target,Button trigger){
+ trigger.setEnabled(false);target.setText("Stahuji jazykový model nebo překládám…");
+ com.google.mlkit.nl.translate.TranslatorOptions options=new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(lang).setTargetLanguage("cs").build();
+ com.google.mlkit.nl.translate.Translator translator=com.google.mlkit.nl.translate.Translation.getClient(options);
+ translator.downloadModelIfNeeded(new com.google.mlkit.common.model.DownloadConditions.Builder().build()).addOnSuccessListener(unused->{
+ worker.execute(()->{
+ StringBuilder result=new StringBuilder();
+ try{
+ for(String line:original.split("\\n",-1)){
+ if(line.startsWith("https://")||line.trim().isEmpty()){result.append(line).append("\\n");continue;}
+ for(int start=0;start<line.length();){
+ int end=Math.min(start+1500,line.length());
+ if(end<line.length()){int space=line.lastIndexOf(' ',end);if(space>start)end=space+1;}
+ result.append(com.google.android.gms.tasks.Tasks.await(translator.translate(line.substring(start,end)),60,TimeUnit.SECONDS));start=end;
+ }
+ result.append("\\n");
+ }
+ runOnUiThread(()->target.setText("Strojový překlad Google (ML Kit), zdrojový jazyk "+lang+" — ověřte originál.\\n"+result));
+ }catch(Exception e){runOnUiThread(()->target.setText("Překlad se nezdařil. Originál zůstává zachován."));}
+ finally{translator.close();runOnUiThread(()->trigger.setEnabled(true));}
+ });
+ }).addOnFailureListener(e->{translator.close();target.setText("Jazykový model není dostupný. Originál zůstává zachován.");trigger.setEnabled(true);});
+ }
  void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++){String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);if(result.isEmpty())result=search(query);if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\n"+getPreferences(0).getString(key,"");else getPreferences(0).edit().putString(key,result).apply();final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno. Úplnost není ověřena.");button.setEnabled(true);});});}
  String renderedNotices(String place){
  CompletableFuture<String> done=new CompletableFuture<>();
