@@ -17,10 +17,54 @@ public class MainActivity extends Activity {
  {"Počasí","Europoort","Maasvlakte","Hoek van Holland","Rotterdam","Rotterdam Airport","Dordrecht","Gorinchem","Nijmegen","Duisburg","Schwelgern"},
  {"Příliv a odliv","Hoek van Holland","Europoort","Dintelhaven","Rotterdam","Oude Maas Spijkenisserbrug","Dordrecht","Gorinchem","Moerdijk"}};
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
+ android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
  public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],getPreferences(0).getString(i+":"+j,"Data nedostupná"));button.setOnClickListener(v->refresh());}
  void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setPadding(0,16,0,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);}
- void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++){String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=direct(i,groups[i][j]);if(result.isEmpty())result=search(query);if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\n"+getPreferences(0).getString(key,"");else getPreferences(0).edit().putString(key,result).apply();final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno. Úplnost není ověřena.");button.setEnabled(true);});});}
+ void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++){String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);if(result.isEmpty())result=search(query);if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\n"+getPreferences(0).getString(key,"");else getPreferences(0).edit().putString(key,result).apply();final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno. Úplnost není ověřena.");button.setEnabled(true);});});}
+ String renderedNotices(String place){
+ CompletableFuture<String> done=new CompletableFuture<>();
+ runOnUiThread(()->{
+ if(browser!=null)browser.destroy();
+ browser=new android.webkit.WebView(this);
+ browser.getSettings().setJavaScriptEnabled(true);
+ browser.getSettings().setDomStorageEnabled(true);
+ browser.getSettings().setAllowFileAccess(false);
+ browser.getSettings().setAllowContentAccess(false);
+ browser.setWebViewClient(new android.webkit.WebViewClient(){
+ boolean started=false;
+ @Override public void onPageFinished(android.webkit.WebView view,String url){
+ if(started)return;started=true;
+ poll(view,done,place,0);
+ }
+ });
+ browser.loadUrl("https://www.vaarweginformatie.nl/frp/home");
+ });
+ try{return done.get(32,TimeUnit.SECONDS);}catch(Exception e){return "";}
+ finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ }
+ void poll(android.webkit.WebView view,CompletableFuture<String> done,String place,int attempt){
+ if(done.isDone()||view!=browser)return;
+ String script="(function(){let a=Array.from(document.querySelectorAll('a[href]'));return JSON.stringify({links:a.filter(x=>x.href.includes('/nts/')).map(x=>({url:x.href,text:x.innerText})),text:document.body?document.body.innerText:''});})()";
+ view.evaluateJavascript(script,raw->{
+ if(done.isDone())return;
+ try{
+ Object decoded=new org.json.JSONTokener(raw).nextValue();
+ org.json.JSONObject data=new org.json.JSONObject(String.valueOf(decoded));
+ org.json.JSONArray links=data.getJSONArray("links");
+ StringBuilder matches=new StringBuilder();
+ for(int k=0;k<links.length();k++){
+ org.json.JSONObject link=links.getJSONObject(k);
+ String url=link.getString("url"), label=link.getString("text");
+ if(!"www.vaarweginformatie.nl".equals(URI.create(url).getHost()))continue;
+ if(label.toLowerCase(Locale.ROOT).contains(place.toLowerCase(Locale.ROOT)))matches.append(label).append("\\n").append(url).append("\\n");
+ }
+ if(matches.length()>0){done.complete("Neověřený seznam odkazů, nikoli úplná hlášení — "+new Date()+"\\n"+matches);return;}
+ }catch(Exception e){android.util.Log.w("ApkaVoda","WebView",e);}
+ if(attempt>=9){done.complete("");return;}
+ new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1),2500);
+ });
+ }
  String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(15000).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(15000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
  String direct(int group,String place){
  String[] urls;
