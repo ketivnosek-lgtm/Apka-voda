@@ -26,10 +26,10 @@ public class MainActivity extends Activity {
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
- public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);show("Plavební hlášení — celá trasa",cached("route:nl"));for(int i=1;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());}
+ public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);show("Plavební hlášení — NL",cached("route:nl"));show("Plavební hlášení — DE",cached("route:de"));for(int i=1;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());}
  String cached(String key){String value=getPreferences(0).getString(key,"");if(value.isEmpty())return "Data nedostupná";long time=getPreferences(0).getLong(key+":time",0);return "Poslední uložený obsah (může být zastaralý), čas uložení: "+(time==0?"neznámý":new Date(time).toString())+"\n"+value;}
  void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setPadding(0,16,0,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);
- if(value.contains("https://")){Button translate=new Button(this);translate.setText("Přeložit do češtiny");body.addView(translate);TextView translated=new TextView(this);translated.setTextIsSelectable(true);body.addView(translated);translate.setOnClickListener(v->{String lang=title.contains("Duisburg")||title.contains("Schwelgern")||title.contains("Rhein Grenze")?"de":"nl";translateText(value,lang,translated,translate);});}
+ if(value.contains("https://")){Button translate=new Button(this);translate.setText("Přeložit do češtiny");body.addView(translate);TextView translated=new TextView(this);translated.setTextIsSelectable(true);body.addView(translated);translate.setOnClickListener(v->{String lang=title.endsWith("— DE")||title.contains("Duisburg")||title.contains("Schwelgern")||title.contains("Rhein Grenze")?"de":"nl";translateText(value,lang,translated,translate);});}
  }
  void translateText(String original,String lang,TextView target,Button trigger){
  trigger.setEnabled(false);target.setText("Stahuji jazykový model nebo překládám…");
@@ -65,13 +65,13 @@ public class MainActivity extends Activity {
  if(!nl.isEmpty())getPreferences(0).edit().putString("route:nl",nl).putLong("route:nl:time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains("route:nl"))route+="\n"+cached("route:nl");
  String de=elwisNotices();route+="\nELWIS — neověřená úplnost\n"+(de.isEmpty()?"Hlášení se nepodařilo získat.\n":de)+"\nNelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/NfbSearch\nhttps://pin.portofrotterdam.com/";
- final String notices=route;runOnUiThread(()->show("Plavební hlášení — celá trasa",notices));
+ final String notices=route;runOnUiThread(()->{show("Plavební hlášení — NL",nl.isEmpty()?"Nizozemský registr: úplnost neověřena.\n"+cached("route:nl"):nl);show("Plavební hlášení — DE",de.isEmpty()?"ELWIS: hlášení se nepodařilo získat. Nelze potvrdit volnou plavbu.\n"+cached("route:de"):"Neověřená úplnost ELWIS\n"+de);});if(!de.isEmpty())getPreferences(0).edit().putString("route:de",de).putLong("route:de:time",System.currentTimeMillis()).apply();
  for(int i:new int[]{1,2,4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
  String result=direct(i,groups[i][j]);
  if(result.isEmpty())result="Údaje nedostupné."+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
- else if(!result.startsWith("Neověřen"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
+ else if(result.contains("https://"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  final String value=result;runOnUiThread(()->show(title,value));
  }
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
@@ -305,7 +305,7 @@ public class MainActivity extends Activity {
 
  String direct(int group,String place){ 
  if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?networkProbe():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
- if(group==2){String value=mgd();if(!value.isEmpty())return value;}
+ if(group==2)return mgd();
  if(group==4)return tide(place);
  String[] urls;
  if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/Nfb/","https://pin.portofrotterdam.com/"};
