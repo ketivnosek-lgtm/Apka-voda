@@ -146,8 +146,39 @@ public class MainActivity extends Activity {
  return url+"\n"+(forecast?"Zveřejněná tabulka předpovědi":"Zveřejněná tabulka měření a změn")+" — cm; "+(place.equals("Duisburg-Ruhrort")?"místní pegel":"referenční rovinu NAP ověřte u RWS")+"\n"+out;
  }catch(Exception e){android.util.Log.w("ApkaVoda","ELWIS gauge",e);return "";}
  }
+ String rwsLobith(){
+ String url="https://waterinfo.rws.nl/embed/publiek/waterhoogte/lobith.bovenrijn.tolkamer/details?weergave=fanchart&view=map";
+ CompletableFuture<String> done=new CompletableFuture<>();
+ runOnUiThread(()->{
+ if(browser!=null)browser.destroy();
+ browser=new android.webkit.WebView(this);
+ browser.getSettings().setJavaScriptEnabled(true);
+ browser.getSettings().setDomStorageEnabled(true);
+ browser.getSettings().setAllowFileAccess(false);
+ browser.getSettings().setAllowContentAccess(false);
+ browser.setWebViewClient(new android.webkit.WebViewClient(){
+ boolean started=false;
+ @Override public void onPageFinished(android.webkit.WebView view,String u){if(!started){started=true;pollLobith(view,done,0);}}
+ });
+ browser.loadUrl(url);
+ });
+ try{String value=done.get(65,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\n"+value+"\nRWS: vodní výška v cm NAP. Číselná předpověď 24/48/72 h zatím neověřena.";}
+ catch(Exception e){return "";}
+ finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ }
+ void pollLobith(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
+ if(done.isDone()||view!=browser)return;
+ view.evaluateJavascript("document.body ? document.body.innerText : ''",raw->{
+ if(done.isDone())return;
+ try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());
+ if(value.contains("Lobith")&&value.contains("Laatste meting")&&value.matches("(?s).*\\\\d+\\\\s*cm.*")&&value.matches("(?s).*\\\\d{2}-\\\\d{2}-\\\\d{4}.*")){done.complete(value);return;}
+ }catch(Exception e){android.util.Log.w("ApkaVoda","RWS Lobith",e);}
+ if(attempt>=24){done.complete("");return;}
+ new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollLobith(view,done,attempt+1),2000);
+ });
+ }
  String direct(int group,String place){ 
- if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if(!gauge.isEmpty()||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
+ if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if(!gauge.isEmpty()||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==4)return tide(place);
  String[] urls;
  if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/Nfb/","https://pin.portofrotterdam.com/"};
