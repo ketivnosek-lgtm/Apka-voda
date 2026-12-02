@@ -177,8 +177,39 @@ public class MainActivity extends Activity {
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollLobith(view,done,attempt+1),2000);
  });
  }
+
+ String mgd(){
+ StringBuilder out=new StringBuilder();
+ for(String page:new String[]{"720-10","720-12"}){
+ String url="https://teletekst-data.nos.nl/json/"+page;
+ try{
+ String raw=Jsoup.connect(url).ignoreContentType(true).timeout(12000).execute().body();
+ org.json.JSONObject json=new org.json.JSONObject(raw);
+ Document doc=Jsoup.parse(json.optString("content",""));
+ String value=doc.body().wholeText().trim();
+ String lower=value.toLowerCase(Locale.ROOT);
+ if(lower.contains("waal")&&(lower.contains("diepte")||lower.contains("mgd"))&&value.matches("(?s).*\\d{2,3}.*")){
+ out.append(url).append("\n").append(value).append("\n\n");
+ }
+ }catch(Exception e){android.util.Log.w("ApkaVoda","NOS MGD "+page,e);}
+ }
+ String backup="https://maaslandnautischedienstverlening.nl/mgd/";
+ try{
+ Document doc=Jsoup.connect(backup).timeout(12000).get();
+ for(Element table:doc.select("table")){
+ String value=table.wholeText();String lower=value.toLowerCase(Locale.ROOT);
+ if(lower.contains("waal")&&value.matches("(?s).*\\d{2,3}.*")){
+ out.append(backup).append("\n");for(Element row:table.select("tr"))out.append(String.join(" | ",row.select("td,th").eachText())).append("\n");out.append("\n");
+ }
+ }
+ }catch(Exception e){android.util.Log.w("ApkaVoda","MGD HTML",e);}
+ if(out.length()==0)return "";
+ return "Neověřená úplnost a aktuálnost MGD — "+new Date()+"\n"+out+"MGD není garantovaná hloubka. Chybějící úseky a předpovědi nejsou dopočítávány. Ověřte datum publikace a originál.";
+ }
+
  String direct(int group,String place){ 
  if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if(!gauge.isEmpty()||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
+ if(group==2){String value=mgd();if(!value.isEmpty())return value;}
  if(group==4)return tide(place);
  String[] urls;
  if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/Nfb/","https://pin.portofrotterdam.com/"};
@@ -198,5 +229,5 @@ public class MainActivity extends Activity {
  }catch(Exception e){android.util.Log.w("ApkaVoda","Zdroj "+url,e);}}
  return out.toString();
  }
- boolean official(String host){if(host==null)return false;for(String d:new String[]{"rws.nl","rijkswaterstaat.nl","vaarweginformatie.nl","portofrotterdam.com","eurisportal.eu","elwis.de","pegelonline.wsv.de","knmi.nl","dwd.de"})if(host.equals(d)||host.endsWith("."+d))return true;return false;}
+ boolean official(String host){if(host==null)return false;for(String d:new String[]{"rws.nl","rijkswaterstaat.nl","vaarweginformatie.nl","portofrotterdam.com","eurisportal.eu","elwis.de","pegelonline.wsv.de","knmi.nl","dwd.de","nos.nl","maaslandnautischedienstverlening.nl","rijnpegel.nl"})if(host.equals(d)||host.endsWith("."+d))return true;return false;}
 }
