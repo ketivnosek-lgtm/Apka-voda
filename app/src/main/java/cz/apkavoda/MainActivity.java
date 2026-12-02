@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
  runOnUiThread(()->status.setText("Načítám: "+title));
  String result=direct(i,groups[i][j]);
  if(result.isEmpty())result="Údaje nedostupné."+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
- else if(result.contains("https://"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
+ else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  final String value=result;runOnUiThread(()->show(title,value));
  }
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
  browser.loadUrl("https://www.vaarweginformatie.nl/frp/home");
  });
  try{
- String links=done.get(90,TimeUnit.SECONDS);
+ String links=done.get(300,TimeUnit.SECONDS);
  StringBuilder out=new StringBuilder();
  for(String url:links.split("\\n")){
  if(!url.startsWith("https://www.vaarweginformatie.nl/frp/nts/FTM/"))continue;
@@ -161,10 +161,11 @@ public class MainActivity extends Activity {
  if(!"www.vaarweginformatie.nl".equals(URI.create(url).getHost()))continue;
  if(url.contains("/nts/FTM/"))matches.append(url).append("\n");
  }
- for(String link:matches.toString().split("\\n"))if(!link.isEmpty())collected.add(link);
- if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=28){done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
+ int before=collected.size();for(String link:matches.toString().split("\\n"))if(!link.isEmpty())collected.add(link);
+ if(matches.length()>0&&before==collected.size()&&attempt<100){new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);return;}
+ if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=100){done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
  }catch(Exception e){failure("WebView",e);}
- if(attempt>=28){done.complete(String.join("\n",collected));return;}
+ if(attempt>=100){done.complete(String.join("\n",collected));return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);
  });
  }
@@ -304,7 +305,7 @@ public class MainActivity extends Activity {
  }
 
  String direct(int group,String place){ 
- if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?networkProbe():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
+ if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2)return mgd();
  if(group==4)return tide(place);
  String[] urls;
