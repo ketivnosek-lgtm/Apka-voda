@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
  if(url.contains("/nts/FTM/"))matches.append(url).append("\n");
  }
  for(String link:matches.toString().split("\\n"))if(!link.isEmpty())collected.add(link);
- if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!\"true\".equals(next)||attempt>=28){done.complete(String.join(\"\\n\",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
+ if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=28){done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
  }catch(Exception e){android.util.Log.w("ApkaVoda","WebView",e);}
  if(attempt>=28){done.complete(String.join("\n",collected));return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);
