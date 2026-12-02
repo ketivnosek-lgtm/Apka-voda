@@ -171,10 +171,43 @@ public class MainActivity extends Activity {
  view.evaluateJavascript("document.body ? document.body.innerText : ''",raw->{
  if(done.isDone())return;
  try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());
- if(value.contains("Lobith")&&value.contains("Laatste meting")&&value.matches("(?s).*\\\\d+\\\\s*cm.*")&&value.matches("(?s).*\\\\d{2}-\\\\d{2}-\\\\d{4}.*")){done.complete(value);return;}
+ if(value.contains("Lobith")&&value.contains("Laatste meting")&&value.matches("(?s).*\\d+\\s*cm.*")&&value.matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*")){done.complete(value);return;}
  }catch(Exception e){android.util.Log.w("ApkaVoda","RWS Lobith",e);}
  if(attempt>=24){done.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollLobith(view,done,attempt+1),2000);
+ });
+ }
+
+
+ String rijnpegelMgd(){
+ String url="https://rijnpegel.nl/mgd/";
+ CompletableFuture<String> done=new CompletableFuture<>();
+ runOnUiThread(()->{
+ if(browser!=null)browser.destroy();
+ browser=new android.webkit.WebView(this);
+ browser.getSettings().setJavaScriptEnabled(true);
+ browser.getSettings().setDomStorageEnabled(true);
+ browser.getSettings().setAllowFileAccess(false);
+ browser.getSettings().setAllowContentAccess(false);
+ browser.setWebViewClient(new android.webkit.WebViewClient(){
+ boolean started=false;
+ @Override public void onPageFinished(android.webkit.WebView view,String u){if(!started){started=true;pollMgd(view,done,0);}}
+ });
+ browser.loadUrl(url);
+ });
+ try{String value=done.get(55,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\nDoplňkový neoficiální zdroj — pouze zobrazená MGD, nikoli výpočet ponoru.\n"+value;}
+ catch(Exception e){return "";}
+ finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ }
+ void pollMgd(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
+ if(done.isDone()||view!=browser)return;
+ String script="(function(){let a=Array.from(document.querySelectorAll('body *')).filter(e=>e.children.length===0&&e.innerText&&e.innerText.includes('Waal')&&e.innerText.includes('actuele MGD'));for(let e of a){let p=e;for(let i=0;i<4&&p;i++,p=p.parentElement){let t=p.innerText||'';if(t.length<1800&&/\\d{2,4}\\s*cm/i.test(t)&&!/aflaaddiepte/i.test(t))return t;}}return '';})()";
+ view.evaluateJavascript(script,raw->{
+ if(done.isDone())return;
+ try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(value.matches("(?s).*\\d{2,4}\\s*cm.*")){done.complete(value);return;}}
+ catch(Exception e){android.util.Log.w("ApkaVoda","Rijnpegel MGD",e);}
+ if(attempt>=22){done.complete("");return;}
+ new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollMgd(view,done,attempt+1),2000);
  });
  }
 
@@ -203,6 +236,7 @@ public class MainActivity extends Activity {
  }
  }
  }catch(Exception e){android.util.Log.w("ApkaVoda","MGD HTML",e);}
+ String rendered=rijnpegelMgd();if(!rendered.isEmpty())out.append(rendered).append("\n\n");
  if(out.length()==0)return "";
  return "Neověřená úplnost a aktuálnost MGD — "+new Date()+"\n"+out+"MGD není garantovaná hloubka. Chybějící úseky a předpovědi nejsou dopočítávány. Ověřte datum publikace a originál.";
  }
