@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
  String route=nl.isEmpty()?"Nizozemský registr: žádné odpovídající hlášení se nepodařilo získat. Úplnost neověřena.":nl;
  if(!nl.isEmpty())getPreferences(0).edit().putString("route:nl",nl).putLong("route:nl:time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains("route:nl"))route+="\n"+cached("route:nl");
- route+="\nNěmecká hlášení ELWIS a ostatní registry: úplnost neověřena. Nelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/\nhttps://pin.portofrotterdam.com/";
+ String de=elwisNotices();route+="\nELWIS — neověřená úplnost\n"+(de.isEmpty()?"Hlášení se nepodařilo získat.\n":de)+"\nNelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/NfbSearch\nhttps://pin.portofrotterdam.com/";
  final String notices=route;runOnUiThread(()->show("Plavební hlášení — celá trasa",notices));
  for(int i:new int[]{1,2,4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
@@ -77,6 +77,38 @@ public class MainActivity extends Activity {
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
  });
  }
+
+ String elwisNotices(){
+ String url="https://www.elwis.de/DE/dynamisch/Nfb/NfbSearch";
+ Set<String> links=new LinkedHashSet<>();
+ try{
+ Document d=Jsoup.connect(url).timeout(15000).get();
+ for(Element a:d.select("a[href]"))if(a.absUrl("href").contains("NfbDetailview"))links.add(a.absUrl("href"));
+ // ELWIS detail pages can also be found via the public search index.
+ Document search=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode("site:elwis.de/DE/dynamisch/Nfb/NfbDetailview Rhein Duisburg Schwelgern Wesel Emmerich Lobith","UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();
+ for(Element a:search.select("a.result__a")){try{String link=a.absUrl("href");String query=URI.create(link).getRawQuery();if(query!=null)for(String part:query.split("&"))if(part.startsWith("uddg="))link=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(link);if("https".equals(u.getScheme())&&("www.elwis.de".equals(u.getHost())||"elwis.de".equals(u.getHost()))&&u.getPath().contains("NfbDetailview"))links.add(link);}catch(Exception ignored){}}
+ }catch(Exception e){failure("ELWIS index",e);}
+ StringBuilder out=new StringBuilder();Set<String> ids=new HashSet<>();
+ for(String link:links)try{
+ Document d=Jsoup.connect(link).timeout(15000).get();
+ String value=d.body().wholeText();
+ if(value.contains("Diese NfB ist abgelaufen")||!value.contains("Einzelansicht der Nachricht")||!value.contains("Wasserstraße Rhein:"))continue;
+ boolean match=false;
+ for(Element row:d.select("tr")){
+ org.jsoup.select.Elements cells=row.select("td");
+ if(cells.size()<3)continue;
+ java.util.regex.Matcher a=java.util.regex.Pattern.compile("^\\s*(\\d{3},\\d+)").matcher(cells.get(1).wholeText());
+ java.util.regex.Matcher b=java.util.regex.Pattern.compile("^\\s*(\\d{3},\\d+)").matcher(cells.get(2).wholeText());
+ if(a.find()&&b.find()){double from=Double.parseDouble(a.group(1).replace(',','.')),to=Double.parseDouble(b.group(1).replace(',','.'));if(Math.max(from,to)>=775&&Math.min(from,to)<=865)match=true;}
+ }
+ if(!match)continue;
+ java.util.regex.Matcher id=java.util.regex.Pattern.compile("Einzelansicht der Nachricht\\s+(\\d{4}/\\d+)").matcher(value);
+ if(id.find()&&!ids.add(id.group(1)))continue;
+ out.append(link).append("\n").append(value).append("\n\n");
+ }catch(Exception e){failure("ELWIS detail",e);}
+ return out.toString();
+ }
+
  boolean matchesRoute(String value){for(int j=1;j<groups[0].length-1;j++)if(matchesWaterway(value,groups[0][j]))return true;return false;}
  boolean matchesWaterway(String value,String place){String lower=value.toLowerCase(Locale.ROOT);String[] aliases=place.equals("Hollandsch Diep Moerdijkbrug Volkeraksluizen")?new String[]{"Hollandsch Diep","Moerdijkbrug","Volkeraksluizen"}:place.equals("Boven-Rijn Lobith")?new String[]{"Boven-Rijn","Bovenrijn","Lobith"}:new String[]{place};for(String alias:aliases)if(lower.contains(alias.toLowerCase(Locale.ROOT)))return true;return false;}
  String renderedNotices(String place){
