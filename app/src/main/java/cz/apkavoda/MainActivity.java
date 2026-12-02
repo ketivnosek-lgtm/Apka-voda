@@ -118,7 +118,21 @@ public class MainActivity extends Activity {
  if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*"))return url+"\nNačteno: "+new Date()+"\n"+header+"datum | tijd | verwachte waterstand | astronomisch getij | afwijking\n"+rows;
  }catch(Exception e){android.util.Log.w("ApkaVoda","Tide",e);}return "";
  }
- String direct(int group,String place){
+ String germanGauge(){
+ String url="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/DUISBURG-RUHRORT.json?includeCurrentMeasurement=true&includeTimeseries=true";
+ try{
+ String raw=Jsoup.connect(url).ignoreContentType(true).timeout(15000).execute().body();
+ org.json.JSONObject station=new org.json.JSONObject(raw);
+ org.json.JSONObject m=station.optJSONObject("currentMeasurement");
+ if(m==null){org.json.JSONArray ts=station.optJSONArray("timeseries");if(ts!=null)for(int k=0;k<ts.length();k++){org.json.JSONObject t=ts.getJSONObject(k);if("W".equals(t.optString("shortname")))m=t.optJSONObject("currentMeasurement");}}
+ if(m==null)return "";
+ org.json.JSONArray series=station.optJSONArray("timeseries");
+ if(series!=null){for(int k=0;k<series.length();k++){org.json.JSONObject ts=series.getJSONObject(k);if("W".equals(ts.optString("shortname"))&&! "cm".equalsIgnoreCase(ts.optString("unit")))return "";}}
+ return url+"\n"+station.getString("longname")+"\n"+m.getString("timestamp")+"\n"+m.getDouble("value")+" cm\n"+m.toString(2)+"\nPředpověď a změna za 24 h: neověřeno.";
+ }catch(Exception e){android.util.Log.w("ApkaVoda","Gauge",e);return "";}
+ }
+ String direct(int group,String place){ 
+ if(group==1&&place.equals("Duisburg-Ruhrort")){String gauge=germanGauge();if(!gauge.isEmpty())return gauge;}
  if(group==4)return tide(place);
  String[] urls;
  if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/mvc/main.php?modul=nfb","https://pin.portofrotterdam.com/"};
