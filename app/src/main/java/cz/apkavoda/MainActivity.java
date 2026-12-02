@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
  if(!seen&&(normalized.contains("Uitgifte")||normalized.contains("Verwachting")||normalized.contains("lokale tijd")||normalized.contains("astronomisch")))header.append(line).append('\n');
  if(selected&&normalized.matches("^\\d{2}-\\d{2}-\\d{4}.*"))rows.append(line).append('\n');
  }
- if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*"))return url+"\n"+stationLabel+"Načteno: "+new Date()+"\n"+header+"datum | tijd | verwachte waterstand | astronomisch getij | afwijking\n"+rows;
+ if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*"))return url+"\n"+stationLabel+"Načteno: "+new Date()+"\n"+header+"datum | tijd | verwachte waterstand | astronomisch getij | afwijking\n"+rows+"\nTabulka obsahuje pouze zveřejněnou předpověď; dřívější extrémy dne mohou chybět. Časy HW/LW nejsou obratem proudu.";
  }catch(Exception e){android.util.Log.w("ApkaVoda","Tide",e);}return "";
  }
  String germanGauge(){
