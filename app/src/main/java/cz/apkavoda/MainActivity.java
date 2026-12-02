@@ -9,6 +9,13 @@ import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
 public class MainActivity extends Activity {
+ final StringBuilder diagnostics=new StringBuilder();
+ void failure(String source,Exception e){diagnostics.append(source).append(": ").append(e.getClass().getSimpleName()).append(" — ").append(e.getMessage()).append("\n");android.util.Log.w("ApkaVoda",source,e);}
+ String networkProbe(){
+ String url="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/DUISBURG-RUHRORT/W/currentmeasurement.json";
+ try{org.jsoup.Connection.Response response=Jsoup.connect(url).ignoreContentType(true).timeout(12000).execute();org.json.JSONObject m=new org.json.JSONObject(response.body());return "PEGELONLINE HTTP "+response.statusCode()+" — "+m.getString("timestamp")+" — "+m.getDouble("value")+" cm\n"+url;}
+ catch(Exception e){failure(url,e);return "Test PEGELONLINE selhal: "+e.getClass().getSimpleName()+" — "+e.getMessage();}
+ }
  final ExecutorService worker=Executors.newSingleThreadExecutor();
  final String[][] groups={
  {"Plavební hlášení","Europoort","Mississippihaven","Dintelhaven","Hartelkanaal","Oude Maas","Dordrecht","Beneden Merwede","Boven Merwede","Nieuwe Merwede","Hollandsch Diep Moerdijkbrug Volkeraksluizen","Waal","Bijlandsch Kanaal","Boven-Rijn Lobith","Rhein Grenze Duisburg Schwelgern"},
@@ -47,7 +54,7 @@ public class MainActivity extends Activity {
  });
  }).addOnFailureListener(e->{translator.close();target.setText("Jazykový model není dostupný. Originál zůstává zachován.");trigger.setEnabled(true);});
  }
- void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++){String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);boolean structured=!result.isEmpty()&&!result.startsWith("Neověřený")&&!result.startsWith("Neověřená");if(result.isEmpty())result=search(query);String previous=getPreferences(0).contains(key)?cached(key):"";if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(!structured&&!previous.isEmpty())result+="\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(structured) getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno: "+new Date()+". Úplnost není ověřena.");button.setEnabled(true);});});}
+ void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{String probe=networkProbe();runOnUiThread(()->show("Kontrola připojení a Duisburg",probe));for(int i:new int[]{1,2,4,3,0})for(int j=1;j<groups[i].length;j++){diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);boolean structured=!result.isEmpty()&&!result.startsWith("Neověřený")&&!result.startsWith("Neověřená");if(result.isEmpty())result=search(query);String previous=getPreferences(0).contains(key)?cached(key):"";if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(!structured&&!previous.isEmpty())result+="\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(structured) getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();if(diagnostics.length()>0)result+="\nPodrobnosti chyb zdrojů:\n"+diagnostics;final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno: "+new Date()+". Úplnost není ověřena.");button.setEnabled(true);});});}
  boolean matchesWaterway(String value,String place){String lower=value.toLowerCase(Locale.ROOT);String[] aliases=place.equals("Hollandsch Diep Moerdijkbrug Volkeraksluizen")?new String[]{"Hollandsch Diep","Moerdijkbrug","Volkeraksluizen"}:place.equals("Boven-Rijn Lobith")?new String[]{"Boven-Rijn","Bovenrijn","Lobith"}:new String[]{place};for(String alias:aliases)if(lower.contains(alias.toLowerCase(Locale.ROOT)))return true;return false;}
  String renderedNotices(String place){
  CompletableFuture<String> done=new CompletableFuture<>();
@@ -77,7 +84,7 @@ public class MainActivity extends Activity {
  String value=d.body().wholeText().trim();
  if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&matchesWaterway(value,place))
  out.append(url).append("\n").append(value).append("\n\n");
- }catch(Exception e){android.util.Log.w("ApkaVoda","Notice detail",e);}
+ }catch(Exception e){failure("Notice detail",e);}
  }
  return out.length()==0?"":"Neověřená úplnost seznamu — "+new Date()+"\n"+out;
  }catch(Exception e){return "";}
@@ -101,12 +108,12 @@ public class MainActivity extends Activity {
  }
  for(String link:matches.toString().split("\\n"))if(!link.isEmpty())collected.add(link);
  if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=28){done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
- }catch(Exception e){android.util.Log.w("ApkaVoda","WebView",e);}
+ }catch(Exception e){failure("WebView",e);}
  if(attempt>=28){done.complete(String.join("\n",collected));return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);
  });
  }
- String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(15000).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(15000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
+ String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(15000).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){failure("Vyhledávání",ignored);}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(15000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
  String tide(String place){
  String station=place.equals("Oude Maas Spijkenisserbrug")?"Goidschalxoord":place;
  String stationLabel=station.equals(place)?"":"Náhradní vodočet na Oude Maas: "+station+" (nikoli přímo Spijkenisserbrug).\n";
@@ -121,7 +128,7 @@ public class MainActivity extends Activity {
  if(selected&&normalized.matches("^\\d{2}-\\d{2}-\\d{4}.*"))rows.append(line).append('\n');
  }
  if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*"))return url+"\n"+stationLabel+"Načteno: "+new Date()+"\n"+header+"datum | tijd | verwachte waterstand | astronomisch getij | afwijking\n"+rows+"\nTabulka obsahuje pouze zveřejněnou předpověď; dřívější extrémy dne mohou chybět. Časy HW/LW nejsou obratem proudu.";
- }catch(Exception e){android.util.Log.w("ApkaVoda","Tide",e);}return "";
+ }catch(Exception e){failure("Tide",e);}return "";
  }
  String germanGauge(){
  String url="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/DUISBURG-RUHRORT.json?includeCurrentMeasurement=true&includeTimeseries=true";
@@ -134,7 +141,7 @@ public class MainActivity extends Activity {
  org.json.JSONArray series=station.optJSONArray("timeseries");
  if(series!=null){for(int k=0;k<series.length();k++){org.json.JSONObject ts=series.getJSONObject(k);if("W".equals(ts.optString("shortname"))&&! "cm".equalsIgnoreCase(ts.optString("unit")))return "";}}
  return url+"\n"+station.getString("longname")+"\n"+m.getString("timestamp")+"\n"+m.getDouble("value")+" cm\n"+m.toString(2)+"\nPředpověď a změna za 24 h: neověřeno.";
- }catch(Exception e){android.util.Log.w("ApkaVoda","Gauge",e);return "";}
+ }catch(Exception e){failure("Gauge",e);return "";}
  }
  String elwisGauge(String place,boolean forecast){
  String station=place.equals("Nijmegen")?"NIJMEGEN%20HAVEN":place.toUpperCase(Locale.ROOT);
@@ -144,7 +151,7 @@ public class MainActivity extends Activity {
  for(Element row:table.select("tr")){String line=String.join(" | ",row.select("td,th").eachText());if(!line.replace("|","").trim().isEmpty())out.append(line).append("\n");}break;}
  if(out.length()==0)return "";String bodyText=d.body().wholeText();for(String line:bodyText.split("\\n"))if(line.contains("Vorhersagen und Abschätzungen vom")||line.contains("alle Pegel-Angaben"))out.append(line.trim()).append("\n");
  return url+"\n"+(forecast?"Zveřejněná tabulka předpovědi":"Zveřejněná tabulka měření a změn")+" — cm; "+(place.equals("Duisburg-Ruhrort")?"místní pegel":"referenční rovinu NAP ověřte u RWS")+"\n"+out;
- }catch(Exception e){android.util.Log.w("ApkaVoda","ELWIS gauge",e);return "";}
+ }catch(Exception e){failure("ELWIS gauge",e);return "";}
  }
  String rwsLobith(){
  String url="https://waterinfo.rws.nl/embed/publiek/waterhoogte/lobith.bovenrijn.tolkamer/details?weergave=fanchart&view=map";
@@ -172,7 +179,7 @@ public class MainActivity extends Activity {
  if(done.isDone())return;
  try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());
  if(value.contains("Lobith")&&value.contains("Laatste meting")&&value.matches("(?s).*\\d+\\s*cm.*")&&value.matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*")){done.complete(value);return;}
- }catch(Exception e){android.util.Log.w("ApkaVoda","RWS Lobith",e);}
+ }catch(Exception e){failure("RWS Lobith",e);}
  if(attempt>=24){done.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollLobith(view,done,attempt+1),2000);
  });
@@ -205,7 +212,7 @@ public class MainActivity extends Activity {
  view.evaluateJavascript(script,raw->{
  if(done.isDone())return;
  try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(value.matches("(?s).*\\d{2,4}\\s*cm.*")){done.complete(value);return;}}
- catch(Exception e){android.util.Log.w("ApkaVoda","Rijnpegel MGD",e);}
+ catch(Exception e){failure("Rijnpegel MGD",e);}
  if(attempt>=22){done.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollMgd(view,done,attempt+1),2000);
  });
@@ -224,7 +231,7 @@ public class MainActivity extends Activity {
  if(lower.contains("waal")&&(lower.contains("diepte")||lower.contains("mgd"))&&value.matches("(?s).*\\d{2,3}.*")){
  out.append(url).append("\n").append(value).append("\n\n");
  }
- }catch(Exception e){android.util.Log.w("ApkaVoda","NOS MGD "+page,e);}
+ }catch(Exception e){failure("NOS MGD "+page,e);}
  }
  String backup="https://maaslandnautischedienstverlening.nl/mgd/";
  try{
@@ -235,14 +242,14 @@ public class MainActivity extends Activity {
  out.append(backup).append("\n");for(Element row:table.select("tr"))out.append(String.join(" | ",row.select("td,th").eachText())).append("\n");out.append("\n");
  }
  }
- }catch(Exception e){android.util.Log.w("ApkaVoda","MGD HTML",e);}
+ }catch(Exception e){failure("MGD HTML",e);}
  String rendered=rijnpegelMgd();if(!rendered.isEmpty())out.append(rendered).append("\n\n");
  if(out.length()==0)return "";
  return "Neověřená úplnost a aktuálnost MGD — "+new Date()+"\n"+out+"MGD není garantovaná hloubka. Chybějící úseky a předpovědi nejsou dopočítávány. Ověřte datum publikace a originál.";
  }
 
  String direct(int group,String place){ 
- if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if(!gauge.isEmpty()||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
+ if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?networkProbe():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2){String value=mgd();if(!value.isEmpty())return value;}
  if(group==4)return tide(place);
  String[] urls;
@@ -260,7 +267,7 @@ public class MainActivity extends Activity {
  if(value.toLowerCase(Locale.ROOT).contains(place.toLowerCase(Locale.ROOT)) && value.matches("(?s).*\\d.*")){
  out.append("Neověřený obsah zdroje; úplnost a aktuálnost údajů nepotvrzena — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");
  }
- }catch(Exception e){android.util.Log.w("ApkaVoda","Zdroj "+url,e);}}
+ }catch(Exception e){failure("Zdroj "+url,e);}}
  return out.toString();
  }
  boolean official(String host){if(host==null)return false;for(String d:new String[]{"rws.nl","rijkswaterstaat.nl","vaarweginformatie.nl","portofrotterdam.com","eurisportal.eu","elwis.de","pegelonline.wsv.de","knmi.nl","dwd.de","nos.nl","maaslandnautischedienstverlening.nl","rijnpegel.nl"})if(host.equals(d)||host.endsWith("."+d))return true;return false;}
