@@ -108,17 +108,19 @@ public class MainActivity extends Activity {
  }
  String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(15000).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(15000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
  String tide(String place){
+ String station=place.equals("Oude Maas Spijkenisserbrug")?"Goidschalxoord":place;
+ String stationLabel=station.equals(place)?"":"Náhradní vodočet na Oude Maas: "+station+" (nikoli přímo Spijkenisserbrug).\n";
  String url="https://waterberichtgeving.rws.nl/dynamisch/hwlwtabel/rijnmaasmonding_long.html";
  try{
  Document d=Jsoup.connect(url).timeout(15000).get();StringBuilder header=new StringBuilder(),rows=new StringBuilder();boolean selected=false,seen=false;
  for(Element row:d.select("tr")){
  String line=row.select("td,th").eachText().stream().collect(java.util.stream.Collectors.joining(" | "));
  String normalized=line.replace('\u00a0',' ').trim();
- if(normalized.startsWith("Locatie:")){seen=true;selected=normalized.split("\\|",2)[0].substring(8).trim().equalsIgnoreCase(place);if(selected)rows.append(line).append('\n');continue;}
+ if(normalized.startsWith("Locatie:")){seen=true;selected=normalized.split("\\|",2)[0].substring(8).trim().equalsIgnoreCase(station);if(selected)rows.append(line).append('\n');continue;}
  if(!seen&&(normalized.contains("Uitgifte")||normalized.contains("Verwachting")||normalized.contains("lokale tijd")||normalized.contains("astronomisch")))header.append(line).append('\n');
  if(selected&&normalized.matches("^\\d{2}-\\d{2}-\\d{4}.*"))rows.append(line).append('\n');
  }
- if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*"))return url+"\nNačteno: "+new Date()+"\n"+header+"datum | tijd | verwachte waterstand | astronomisch getij | afwijking\n"+rows;
+ if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*"))return url+"\n"+stationLabel+"Načteno: "+new Date()+"\n"+header+"datum | tijd | verwachte waterstand | astronomisch getij | afwijking\n"+rows;
  }catch(Exception e){android.util.Log.w("ApkaVoda","Tide",e);}return "";
  }
  String germanGauge(){
