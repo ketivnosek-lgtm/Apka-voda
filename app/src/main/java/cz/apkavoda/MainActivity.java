@@ -47,7 +47,8 @@ public class MainActivity extends Activity {
  });
  }).addOnFailureListener(e->{translator.close();target.setText("Jazykový model není dostupný. Originál zůstává zachován.");trigger.setEnabled(true);});
  }
- void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++){String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);boolean structured=!result.isEmpty()&&!result.startsWith("Neověřený obsah");if(result.isEmpty())result=search(query);String previous=getPreferences(0).contains(key)?cached(key):"";if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(!structured&&!previous.isEmpty())result+="\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(structured) getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno: "+new Date()+". Úplnost není ověřena.");button.setEnabled(true);});});}
+ void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++){String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);boolean structured=!result.isEmpty()&&!result.startsWith("Neověřený")&&!result.startsWith("Neověřená");if(result.isEmpty())result=search(query);String previous=getPreferences(0).contains(key)?cached(key):"";if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(!structured&&!previous.isEmpty())result+="\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(structured) getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno: "+new Date()+". Úplnost není ověřena.");button.setEnabled(true);});});}
+ boolean matchesWaterway(String value,String place){String lower=value.toLowerCase(Locale.ROOT);String[] aliases=place.equals("Hollandsch Diep Moerdijkbrug Volkeraksluizen")?new String[]{"Hollandsch Diep","Moerdijkbrug","Volkeraksluizen"}:place.equals("Boven-Rijn Lobith")?new String[]{"Boven-Rijn","Bovenrijn","Lobith"}:new String[]{place};for(String alias:aliases)if(lower.contains(alias.toLowerCase(Locale.ROOT)))return true;return false;}
  String renderedNotices(String place){
  CompletableFuture<String> done=new CompletableFuture<>();
  runOnUiThread(()->{
@@ -74,7 +75,7 @@ public class MainActivity extends Activity {
  try{
  Document d=Jsoup.connect(url).timeout(15000).get();
  String value=d.body().wholeText().trim();
- if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&value.toLowerCase(Locale.ROOT).contains(place.toLowerCase(Locale.ROOT)))
+ if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&matchesWaterway(value,place))
  out.append(url).append("\n").append(value).append("\n\n");
  }catch(Exception e){android.util.Log.w("ApkaVoda","Notice detail",e);}
  }
