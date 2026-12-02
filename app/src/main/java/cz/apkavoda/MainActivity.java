@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
  for(int i:new int[]{1,2,4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
- String result=direct(i,groups[i][j]);
+ String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
  if(result.isEmpty())result="Údaje nedostupné."+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  final String value=result;runOnUiThread(()->show(title,value));
@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
  if(url.contains("/nts/FTM/"))matches.append(url).append("\n");
  }
  int before=collected.size();for(String link:matches.toString().split("\\n"))if(!link.isEmpty())collected.add(link);
- if(matches.length()>0&&before==collected.size()&&attempt<100){new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);return;}
+ if(matches.length()>0&&before==collected.size()){if(attempt%4!=0&&attempt<100){new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);return;}}
  if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=100){done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
  }catch(Exception e){failure("WebView",e);}
  if(attempt>=100){done.complete(String.join("\n",collected));return;}
