@@ -136,11 +136,21 @@ public class MainActivity extends Activity {
  return url+"\n"+station.getString("longname")+"\n"+m.getString("timestamp")+"\n"+m.getDouble("value")+" cm\n"+m.toString(2)+"\nPředpověď a změna za 24 h: neověřeno.";
  }catch(Exception e){android.util.Log.w("ApkaVoda","Gauge",e);return "";}
  }
+ String elwisGauge(String place,boolean forecast){
+ String station=place.equals("Nijmegen")?"NIJMEGEN%20HAVEN":place.toUpperCase(Locale.ROOT);
+ String url="https://www.elwis.de/DE/dynamisch/Wasserstaende/"+(forecast?"Pegelvorhersage:":"Pegeleinzeln:")+station;
+ try{Document d=Jsoup.connect(url).timeout(15000).get();StringBuilder out=new StringBuilder();
+ for(Element table:d.select("table")){String value=table.text();if(!value.contains("Pegel "+station.replace("%20"," "))||!value.contains("Uhr")||!value.matches("(?s).*\\d{2}:\\d{2}:\\d{2}.*"))continue;
+ for(Element row:table.select("tr")){String line=String.join(" | ",row.select("td,th").eachText());if(!line.replace("|","").trim().isEmpty())out.append(line).append("\n");}break;}
+ if(out.length()==0)return "";String bodyText=d.body().wholeText();for(String line:bodyText.split("\\n"))if(line.contains("Vorhersagen und Abschätzungen vom")||line.contains("alle Pegel-Angaben"))out.append(line.trim()).append("\n");
+ return url+"\n"+(forecast?"Zveřejněná tabulka předpovědi":"Zveřejněná tabulka měření a změn")+" — cm; "+(place.equals("Duisburg-Ruhrort")?"místní pegel":"referenční rovinu NAP ověřte u RWS")+"\n"+out;
+ }catch(Exception e){android.util.Log.w("ApkaVoda","ELWIS gauge",e);return "";}
+ }
  String direct(int group,String place){ 
- if(group==1&&place.equals("Duisburg-Ruhrort")){String gauge=germanGauge();if(!gauge.isEmpty())return gauge;}
+ if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():"";String history=elwisGauge(place,false);String forecast=place.equals("Duisburg-Ruhrort")?elwisGauge(place,true):"";if(!gauge.isEmpty()||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==4)return tide(place);
  String[] urls;
- if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/mvc/main.php?modul=nfb","https://pin.portofrotterdam.com/"};
+ if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/Nfb/","https://pin.portofrotterdam.com/"};
  else if(group==1)urls=place.equals("Duisburg-Ruhrort")?new String[]{"https://www.pegelonline.wsv.de/gast/stammdaten?pegelnr=2770010"}:new String[]{"https://waterberichtgeving.rws.nl/"};
  else if(group==2)urls=new String[]{"https://www.vaarweginformatie.nl/"};
  else if(group==3)urls=new String[]{"https://www.knmi.nl/nederland-nu/maritiem/marifoon","https://www.dwd.de/DE/wetter/wetterundklima_vorort/nordrhein-westfalen/nrw_node.html"};
