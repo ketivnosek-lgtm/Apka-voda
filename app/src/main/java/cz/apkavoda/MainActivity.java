@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
- public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);for(int i=0;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());}
+ public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);show("Plavební hlášení — celá trasa",cached("route:nl"));for(int i=1;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());}
  String cached(String key){String value=getPreferences(0).getString(key,"");if(value.isEmpty())return "Data nedostupná";long time=getPreferences(0).getLong(key+":time",0);return "Poslední uložený obsah (může být zastaralý), čas uložení: "+(time==0?"neznámý":new Date(time).toString())+"\n"+value;}
  void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setPadding(0,16,0,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);
  if(value.contains("https://")){Button translate=new Button(this);translate.setText("Přeložit do češtiny");body.addView(translate);TextView translated=new TextView(this);translated.setTextIsSelectable(true);body.addView(translated);translate.setOnClickListener(v->{String lang=title.contains("Duisburg")||title.contains("Schwelgern")||title.contains("Rhein Grenze")?"de":"nl";translateText(value,lang,translated,translate);});}
@@ -54,7 +54,30 @@ public class MainActivity extends Activity {
  });
  }).addOnFailureListener(e->{translator.close();target.setText("Jazykový model není dostupný. Originál zůstává zachován.");trigger.setEnabled(true);});
  }
- void refresh(){button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);worker.execute(()->{String probe=networkProbe();runOnUiThread(()->show("Kontrola připojení a Duisburg",probe));for(int i:new int[]{1,2,4,3,0})for(int j=1;j<groups[i].length;j++){diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j],query=groups[i][j]+" "+terms[i];runOnUiThread(()->status.setText("Vyhledávám: "+title));String result=i==0 && j<groups[0].length-1 ? renderedNotices(groups[i][j]) : direct(i,groups[i][j]);boolean structured=!result.isEmpty()&&!result.startsWith("Neověřený")&&!result.startsWith("Neověřená");if(result.isEmpty())result=search(query);String previous=getPreferences(0).contains(key)?cached(key):"";if(result.isEmpty())result="Načtení selhalo nebo zdroj nenalezen. Neznamená volnou plavbu.\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(!structured&&!previous.isEmpty())result+="\nPoslední uložený obsah (může být zastaralý):\n"+previous;else if(structured) getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();if(diagnostics.length()>0)result+="\nPodrobnosti chyb zdrojů:\n"+diagnostics;final String value=result;runOnUiThread(()->show(title,value));}runOnUiThread(()->{status.setText("Vyhledávání ukončeno: "+new Date()+". Úplnost není ověřena.");button.setEnabled(true);});});}
+
+ void refresh(){
+ button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);
+ worker.execute(()->{
+ try{
+ runOnUiThread(()->status.setText("Načítám plavební hlášení celé trasy…"));
+ String nl=renderedNotices(null);
+ String route=nl.isEmpty()?"Nizozemský registr: žádné odpovídající hlášení se nepodařilo získat. Úplnost neověřena.":nl;
+ if(!nl.isEmpty())getPreferences(0).edit().putString("route:nl",nl).putLong("route:nl:time",System.currentTimeMillis()).apply();
+ else if(getPreferences(0).contains("route:nl"))route+="\n"+cached("route:nl");
+ route+="\nNěmecká hlášení ELWIS a ostatní registry: úplnost neověřena. Nelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/\nhttps://pin.portofrotterdam.com/";
+ final String notices=route;runOnUiThread(()->show("Plavební hlášení — celá trasa",notices));
+ for(int i:new int[]{1,2,4,3})for(int j=1;j<groups[i].length;j++){
+ diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
+ runOnUiThread(()->status.setText("Načítám: "+title));
+ String result=direct(i,groups[i][j]);
+ if(result.isEmpty())result="Údaje nedostupné."+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ else if(!result.startsWith("Neověřen"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
+ final String value=result;runOnUiThread(()->show(title,value));
+ }
+ }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
+ });
+ }
+ boolean matchesRoute(String value){for(int j=1;j<groups[0].length-1;j++)if(matchesWaterway(value,groups[0][j]))return true;return false;}
  boolean matchesWaterway(String value,String place){String lower=value.toLowerCase(Locale.ROOT);String[] aliases=place.equals("Hollandsch Diep Moerdijkbrug Volkeraksluizen")?new String[]{"Hollandsch Diep","Moerdijkbrug","Volkeraksluizen"}:place.equals("Boven-Rijn Lobith")?new String[]{"Boven-Rijn","Bovenrijn","Lobith"}:new String[]{place};for(String alias:aliases)if(lower.contains(alias.toLowerCase(Locale.ROOT)))return true;return false;}
  String renderedNotices(String place){
  CompletableFuture<String> done=new CompletableFuture<>();
@@ -82,7 +105,7 @@ public class MainActivity extends Activity {
  try{
  Document d=Jsoup.connect(url).timeout(15000).get();
  String value=d.body().wholeText().trim();
- if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&matchesWaterway(value,place))
+ if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&(place==null?matchesRoute(value):matchesWaterway(value,place)))
  out.append(url).append("\n").append(value).append("\n\n");
  }catch(Exception e){failure("Notice detail",e);}
  }
