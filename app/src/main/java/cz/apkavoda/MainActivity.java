@@ -60,12 +60,12 @@ public class MainActivity extends Activity {
  worker.execute(()->{
  try{
  runOnUiThread(()->status.setText("Načítám plavební hlášení celé trasy…"));
- String nl=renderedNotices(null);
+ diagnostics.setLength(0);String nl;try{nl=renderedNotices(null);}catch(Exception e){failure("NL registry",e);nl="";} final String nlResult=nl;final String nlDiagnostics=diagnostics.toString();
  String route=nl.isEmpty()?"Nizozemský registr: žádné odpovídající hlášení se nepodařilo získat. Úplnost neověřena.":nl;
  if(!nl.isEmpty())getPreferences(0).edit().putString("route:nl",nl).putLong("route:nl:time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains("route:nl"))route+="\n"+cached("route:nl");
- String de=elwisNotices();route+="\nELWIS — neověřená úplnost\n"+(de.isEmpty()?"Hlášení se nepodařilo získat.\n":de)+"\nNelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/NfbSearch\nhttps://pin.portofrotterdam.com/";
- final String notices=route;runOnUiThread(()->{show("Plavební hlášení — NL",nl.isEmpty()?"Nizozemský registr: úplnost neověřena.\n"+cached("route:nl"):nl);show("Plavební hlášení — DE",de.isEmpty()?"ELWIS: hlášení se nepodařilo získat. Nelze potvrdit volnou plavbu.\n"+cached("route:de"):"Neověřená úplnost ELWIS\n"+de);});if(!de.isEmpty())getPreferences(0).edit().putString("route:de",de).putLong("route:de:time",System.currentTimeMillis()).apply();
+ diagnostics.setLength(0);String de;try{de=elwisNotices();}catch(Exception e){failure("ELWIS registry",e);de="";} final String deResult=de;final String deDiagnostics=diagnostics.toString();route+="\nELWIS — neověřená úplnost\n"+(de.isEmpty()?"Hlášení se nepodařilo získat.\n":de)+"\nNelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/NfbSearch\nhttps://pin.portofrotterdam.com/";
+ final String notices=route;runOnUiThread(()->{show("Plavební hlášení — NL",nlResult.isEmpty()?"Nizozemský registr: úplnost neověřena.\n"+nlDiagnostics+cached("route:nl"):nlResult+"\n"+nlDiagnostics);show("Plavební hlášení — DE",deResult.isEmpty()?"ELWIS: hlášení se nepodařilo získat. Nelze potvrdit volnou plavbu.\n"+deDiagnostics+cached("route:de"):"Neověřená úplnost ELWIS\n"+deResult+"\n"+deDiagnostics);});if(!de.isEmpty())getPreferences(0).edit().putString("route:de",de).putLong("route:de:time",System.currentTimeMillis()).apply();
  for(int i:new int[]{1,2,4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
@@ -193,7 +193,7 @@ public class MainActivity extends Activity {
  }
  int before=collected.size();for(String link:matches.toString().split("\\n"))if(!link.isEmpty())collected.add(link);
  if(matches.length()>0&&before==collected.size()){if(attempt%4!=0&&attempt<100){new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);return;}}
- if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=100){done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
+ if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=100){if(attempt>=100)diagnostics.append("NL: dosažen limit stránkování; seznam může být neúplný.\n");done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
  }catch(Exception e){failure("WebView",e);}
  if(attempt>=100){done.complete(String.join("\n",collected));return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);
