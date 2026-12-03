@@ -102,6 +102,10 @@ public class MainActivity extends Activity {
  java.util.regex.Matcher b=java.util.regex.Pattern.compile("^\\s*(\\d{3},\\d+)").matcher(cells.get(2).wholeText());
  if(a.find()&&b.find()){double from=Double.parseDouble(a.group(1).replace(',','.')),to=Double.parseDouble(b.group(1).replace(',','.'));if(Math.max(from,to)>=775&&Math.min(from,to)<=865)match=true;}
  }
+ if(!match){
+ String lower=value.toLowerCase(Locale.ROOT);
+ for(String location:new String[]{"duisburg","schwelgern","ruhrort","wesel","emmerich","rees","voerde","dinslaken","lobith","spijk","bislich","xanten","orsoy"})if(lower.contains(location)){match=true;break;}
+ }
  if(!match)continue;
  java.util.regex.Matcher id=java.util.regex.Pattern.compile("Einzelansicht der Nachricht\\s+(\\d{4}/\\d+)").matcher(value);
  if(id.find()&&!ids.add(id.group(1)))continue;
@@ -144,7 +148,7 @@ public class MainActivity extends Activity {
  }catch(Exception e){failure("Notice detail",e);}
  }
  return out.length()==0?"":"Neověřená úplnost seznamu — "+new Date()+"\n"+out;
- }catch(Exception e){return "";}
+ }catch(Exception e){failure("WebView source timeout",e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
 
