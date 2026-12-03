@@ -9,7 +9,7 @@ import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
 public class MainActivity extends Activity {
- final StringBuilder diagnostics=new StringBuilder();
+ final StringBuffer diagnostics=new StringBuffer();
  void failure(String source,Exception e){diagnostics.append(source).append(": ").append(e.getClass().getSimpleName()).append(" — ").append(e.getMessage()).append("\n");android.util.Log.w("ApkaVoda",source,e);}
  String networkProbe(){
  String url="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/DUISBURG-RUHRORT/W/currentmeasurement.json";
@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
  if(result.isEmpty())result="Údaje nedostupné.\n"+diagnostics.toString()+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
+ if(!diagnostics.toString().isEmpty()&&!result.contains(diagnostics.toString()))result+="\nChyby dílčích zdrojů:\n"+diagnostics;
  final String value=result;runOnUiThread(()->show(title,value));
  }
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
