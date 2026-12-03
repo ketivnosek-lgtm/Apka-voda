@@ -336,6 +336,7 @@ public class MainActivity extends Activity {
  String direct(int group,String place){ 
  if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2)return mgd();
+ if(group==3){String local=search(place+" "+(place.equals("Duisburg")||place.equals("Schwelgern")?"Wetter Wind Böen Vorhersage site:dwd.de":"weer wind windstoten verwachting site:knmi.nl"));if(!local.isEmpty())return local;}
  if(group==4)return tide(place);
  String[] urls;
  if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/Nfb/","https://pin.portofrotterdam.com/"};
