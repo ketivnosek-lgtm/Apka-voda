@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
  try{
  Document d=Jsoup.connect(url).timeout(15000).get();
  String value=d.body().wholeText().trim();
+ if(!value.contains("Geldig van")||!value.contains("Vaarwegen"))value=renderNoticeDetail(url);
  if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&(place==null?matchesRoute(value):matchesWaterway(value,place)))
  out.append(url).append("\n").append(value).append("\n\n");
  }catch(Exception e){failure("Notice detail",e);}
@@ -145,6 +146,34 @@ public class MainActivity extends Activity {
  }catch(Exception e){return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
+
+ String renderNoticeDetail(String url){
+ CompletableFuture<String> result=new CompletableFuture<>();
+ runOnUiThread(()->{
+ android.webkit.WebView detail=new android.webkit.WebView(this);
+ detail.getSettings().setJavaScriptEnabled(true);
+ detail.getSettings().setDomStorageEnabled(true);
+ detail.getSettings().setAllowFileAccess(false);
+ detail.getSettings().setAllowContentAccess(false);
+ detail.setWebViewClient(new android.webkit.WebViewClient(){
+ boolean started=false;
+ @Override public void onPageFinished(android.webkit.WebView v,String u){if(!started){started=true;pollNoticeDetail(v,result,0);}}
+ });
+ result.whenComplete((v,e)->runOnUiThread(()->detail.destroy()));
+ detail.loadUrl(url);
+ });
+ try{return result.get(35,TimeUnit.SECONDS);}catch(Exception e){failure("Rendered notice "+url,e);return "";}finally{result.complete("");}
+ }
+ void pollNoticeDetail(android.webkit.WebView view,CompletableFuture<String> result,int attempt){
+ if(result.isDone())return;
+ view.evaluateJavascript("document.body ? document.body.innerText : ''",raw->{
+ if(result.isDone())return;
+ try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(value.contains("Geldig van")&&value.contains("Vaarwegen")){result.complete(value);return;}}catch(Exception e){failure("Notice DOM",e);}
+ if(attempt>=12){result.complete("");return;}
+ new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollNoticeDetail(view,result,attempt+1),2000);
+ });
+ }
+
  void poll(android.webkit.WebView view,CompletableFuture<String> done,String place,int attempt,Set<String> collected){
  if(done.isDone()||view!=browser)return;
  String script="(function(){let a=Array.from(document.querySelectorAll('a[href]'));if(!a.some(x=>x.href.includes('/nts/FTM/'))&&!window.__noticeClicked){let b=Array.from(document.querySelectorAll('a,button,[role=button]')).find(x=>x.innerText.trim()==='Alle berichten');if(b){window.__noticeClicked=true;b.click();}}return JSON.stringify({links:a.filter(x=>x.href.includes('/nts/')).map(x=>({url:x.href,text:x.innerText})),text:document.body?document.body.innerText:''});})()";
