@@ -70,8 +70,9 @@ public class MainActivity extends Activity {
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
  String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
- if(result.isEmpty())result="Údaje nedostupné."+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ if(result.isEmpty())result="Údaje nedostupné.\n"+diagnostics.toString()+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
+ if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
  final String value=result;runOnUiThread(()->show(title,value));
  }
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
