@@ -202,7 +202,7 @@ public class MainActivity extends Activity {
  if(matches.length()>0&&before==collected.size()){if(attempt%4!=0&&attempt<100){new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);return;}}
  if(matches.length()>0){view.evaluateJavascript("(function(){let b=Array.from(document.querySelectorAll(\'a,button,[role=button]\')).find(x=>!x.disabled&&x.getAttribute(\'aria-disabled\')!==\'true\'&&/^(volgende|next|volgende pagina)$/i.test((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()));if(b){b.click();return true;}return false;})()",next->{if(!"true".equals(next)||attempt>=100){if(attempt>=100)diagnostics.append("NL: dosažen limit stránkování; seznam může být neúplný.\n");done.complete(String.join("\n",collected));return;}new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);});return;}
  }catch(Exception e){failure("WebView",e);}
- if(attempt>=100){done.complete(String.join("\n",collected));return;}
+ if(attempt>=100){diagnostics.append("NL: vypršel limit čekání na seznam hlášení; úplnost nepotvrzena.\n");done.complete(String.join("\n",collected));return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);
  });
  }
@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
  browser.loadUrl(url);
  });
  try{String value=done.get(65,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\n"+value+"\nRWS: vodní výška v cm NAP. Číselná předpověď 24/48/72 h zatím neověřena.";}
- catch(Exception e){return "";}
+ catch(Exception e){failure(url,e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
  void pollLobith(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
@@ -296,7 +296,7 @@ public class MainActivity extends Activity {
  browser.loadUrl(url);
  });
  try{String value=done.get(55,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\nDoplňkový neoficiální zdroj — pouze zobrazená MGD, nikoli výpočet ponoru.\n"+value;}
- catch(Exception e){return "";}
+ catch(Exception e){failure(url,e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
  void pollMgd(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
