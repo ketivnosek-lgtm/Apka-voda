@@ -103,6 +103,9 @@ public class MainActivity extends Activity {
  if(a.find()&&b.find()){double from=Double.parseDouble(a.group(1).replace(',','.')),to=Double.parseDouble(b.group(1).replace(',','.'));if(Math.max(from,to)>=775&&Math.min(from,to)<=865)match=true;}
  }
  if(!match){
+ boolean hasRiverKilometres=false;
+ for(Element row:d.select("tr")){org.jsoup.select.Elements cells=row.select("td");if(cells.size()>=3&&cells.get(1).wholeText().trim().matches("\\d{3},\\d+.*")&&cells.get(2).wholeText().trim().matches("\\d{3},\\d+.*")){hasRiverKilometres=true;break;}}
+ if(hasRiverKilometres)continue;
  String lower=value.toLowerCase(Locale.ROOT);
  for(String location:new String[]{"duisburg","schwelgern","ruhrort","wesel","emmerich","rees","voerde","dinslaken","lobith","spijk","bislich","xanten","orsoy"})if(lower.contains(location)){match=true;break;}
  }
