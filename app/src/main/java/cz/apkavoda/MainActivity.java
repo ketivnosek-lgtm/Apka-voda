@@ -101,10 +101,13 @@ public class MainActivity extends Activity {
  try{
  Document d=Jsoup.connect(url).timeout(15000).get();
  for(Element a:d.select("a[href]"))if(a.absUrl("href").contains("NfbDetailview"))links.add(a.absUrl("href"));
+ }catch(Exception e){failure("ELWIS registry",e);}
+ try{
  // ELWIS detail pages can also be found via the public search index.
  Document search=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode("site:elwis.de/DE/dynamisch/Nfb/NfbDetailview Rhein Duisburg Schwelgern Wesel Emmerich Lobith","UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();
  for(Element a:search.select("a.result__a")){try{String link=a.absUrl("href");String query=URI.create(link).getRawQuery();if(query!=null)for(String part:query.split("&"))if(part.startsWith("uddg="))link=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(link);if("https".equals(u.getScheme())&&("www.elwis.de".equals(u.getHost())||"elwis.de".equals(u.getHost()))&&u.getPath().contains("NfbDetailview"))links.add(link);}catch(Exception ignored){}}
  }catch(Exception e){failure("ELWIS index",e);}
+ diagnostics.append("ELWIS: úplnost registru a stránkování nebyly ověřeny; výsledky vyhledávače nejsou úplný registr.\n");
  StringBuilder out=new StringBuilder();Set<String> ids=new HashSet<>();
  for(String link:links)try{
  Document d=Jsoup.connect(link).timeout(15000).get();
