@@ -59,6 +59,16 @@ public class MainActivity extends Activity {
  button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);
  worker.execute(()->{
  try{
+ for(int i:new int[]{1,2})for(int j=1;j<groups[i].length;j++){
+ diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
+ runOnUiThread(()->status.setText("Načítám: "+title));
+ String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
+ if(result.isEmpty())result="Údaje nedostupné.\n"+diagnostics.toString()+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje"))getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
+ if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
+ if(!diagnostics.toString().isEmpty()&&!result.contains(diagnostics.toString()))result+="\nChyby dílčích zdrojů:\n"+diagnostics;
+ final String value=result;runOnUiThread(()->show(title,value));
+ }
  runOnUiThread(()->status.setText("Načítám plavební hlášení celé trasy…"));
  diagnostics.setLength(0);String nl;try{nl=renderedNotices(null);}catch(Exception e){failure("NL registry",e);nl="";} final String nlResult=nl;final String nlDiagnostics=diagnostics.toString();
  String route=nl.isEmpty()?"Nizozemský registr: žádné odpovídající hlášení se nepodařilo získat. Úplnost neověřena.":nl;
@@ -66,7 +76,7 @@ public class MainActivity extends Activity {
  else if(getPreferences(0).contains("route:nl"))route+="\n"+cached("route:nl");
  diagnostics.setLength(0);String de;try{de=elwisNotices();}catch(Exception e){failure("ELWIS registry",e);de="";} final String deResult=de;final String deDiagnostics=diagnostics.toString();route+="\nELWIS — neověřená úplnost\n"+(de.isEmpty()?"Hlášení se nepodařilo získat.\n":de)+"\nNelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/NfbSearch\nhttps://pin.portofrotterdam.com/";
  final String notices=route;runOnUiThread(()->{show("Plavební hlášení — NL",nlResult.isEmpty()?"Nizozemský registr: úplnost neověřena.\n"+nlDiagnostics+cached("route:nl"):nlResult+"\n"+nlDiagnostics);show("Plavební hlášení — DE",deResult.isEmpty()?"ELWIS: hlášení se nepodařilo získat. Nelze potvrdit volnou plavbu.\n"+deDiagnostics+cached("route:de"):"Neověřená úplnost ELWIS\n"+deResult+"\n"+deDiagnostics);});if(!de.isEmpty())getPreferences(0).edit().putString("route:de",de).putLong("route:de:time",System.currentTimeMillis()).apply();
- for(int i:new int[]{1,2,4,3})for(int j=1;j<groups[i].length;j++){
+ for(int i:new int[]{4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
  String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
@@ -343,7 +353,7 @@ public class MainActivity extends Activity {
  }
 
  String direct(int group,String place){ 
- if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
+ if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?networkProbe():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2)return mgd();
  if(group==3){String local=search(place+" "+(place.equals("Duisburg")||place.equals("Schwelgern")?"Wetter Wind Böen Vorhersage site:dwd.de":"weer wind windstoten verwachting site:knmi.nl"));if(!local.isEmpty())return local;}
  if(group==4)return tide(place);
