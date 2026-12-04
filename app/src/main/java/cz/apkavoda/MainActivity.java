@@ -266,8 +266,8 @@ public class MainActivity extends Activity {
  return url+"\n"+(forecast?"Zveřejněná tabulka předpovědi":"Zveřejněná tabulka měření a změn")+" — cm; "+(place.equals("Duisburg-Ruhrort")?"místní pegel":"referenční rovinu NAP ověřte u RWS")+"\n"+out;
  }catch(Exception e){failure("ELWIS gauge",e);return "";}
  }
- String rwsLobith(){
- String url="https://waterinfo.rws.nl/embed/publiek/waterhoogte/lobith.bovenrijn.tolkamer/details?weergave=fanchart&view=map";
+ String rwsGauge(String place){
+ String url="https://waterinfo.rws.nl/embed/publiek/waterhoogte/"+(place.equals("Nijmegen")?"nijmegen.waal":"lobith.bovenrijn.tolkamer")+"/details?weergave=fanchart&view=map";
  CompletableFuture<String> done=new CompletableFuture<>();
  runOnUiThread(()->{
  if(browser!=null)browser.destroy();
@@ -278,7 +278,7 @@ public class MainActivity extends Activity {
  browser.getSettings().setAllowContentAccess(false);
  browser.setWebViewClient(new android.webkit.WebViewClient(){
  boolean started=false;
- @Override public void onPageFinished(android.webkit.WebView view,String u){if(!started){started=true;pollLobith(view,done,0);}}
+ @Override public void onPageFinished(android.webkit.WebView view,String u){if(!started){started=true;pollRwsGauge(view,done,place,0);}}
  });
  browser.loadUrl(url);
  });
@@ -286,15 +286,15 @@ public class MainActivity extends Activity {
  catch(Exception e){failure(url,e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
- void pollLobith(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
+ void pollRwsGauge(android.webkit.WebView view,CompletableFuture<String> done,String place,int attempt){
  if(done.isDone()||view!=browser)return;
  view.evaluateJavascript("document.body ? document.body.innerText : ''",raw->{
  if(done.isDone())return;
  try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());
- if(value.contains("Lobith")&&value.contains("Laatste meting")&&value.matches("(?s).*\\d+\\s*cm.*")&&value.matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*")){done.complete(value);return;}
- }catch(Exception e){failure("RWS Lobith",e);}
+ if(value.contains(place)&&value.contains("Laatste meting")&&value.matches("(?s).*\\d+\\s*cm.*")&&value.matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*")){done.complete(value);return;}
+ }catch(Exception e){failure("RWS "+place,e);}
  if(attempt>=24){done.complete("");return;}
- new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollLobith(view,done,attempt+1),2000);
+ new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollRwsGauge(view,done,place,attempt+1),2000);
  });
  }
 
@@ -362,7 +362,7 @@ public class MainActivity extends Activity {
  }
 
  String direct(int group,String place){ 
- if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():place.equals("Lobith")?rwsLobith():"";String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
+ if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():rwsGauge(place);String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2)return mgd();
  if(group==3){String local=search(place+" "+(place.equals("Duisburg")||place.equals("Schwelgern")?"Wetter Wind Böen Vorhersage site:dwd.de":"weer wind windstoten verwachting site:knmi.nl"));if(!local.isEmpty())return local;}
  if(group==4)return tide(place);
