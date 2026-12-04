@@ -162,7 +162,8 @@ public class MainActivity extends Activity {
  Document d=Jsoup.connect(url).timeout(15000).get();
  String value=d.body().wholeText().trim();
  if(!value.contains("Geldig van")||!value.contains("Vaarwegen"))value=renderNoticeDetail(url);
- if(value.contains("Geldig van")&&value.contains("Vaarwegen")&&(place==null?matchesRoute(value):matchesWaterway(value,place)))
+ if(!value.contains("Geldig van")||!value.contains("Vaarwegen")){diagnostics.append("NL: detail hlášení nebyl úplně načten: ").append(url).append("\n");continue;}
+ if(place==null?matchesRoute(value):matchesWaterway(value,place))
  out.append(url).append("\n").append(value).append("\n\n");
  }catch(Exception e){failure("Notice detail",e);}
  }
@@ -193,7 +194,7 @@ public class MainActivity extends Activity {
  view.evaluateJavascript("document.body ? document.body.innerText : ''",raw->{
  if(result.isDone())return;
  try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(value.contains("Geldig van")&&value.contains("Vaarwegen")){result.complete(value);return;}}catch(Exception e){failure("Notice DOM",e);}
- if(attempt>=12){result.complete("");return;}
+ if(attempt>=12){diagnostics.append("NL: vypršel limit načítání detailu.\n");result.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollNoticeDetail(view,result,attempt+1),2000);
  });
  }
