@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
- public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,Math.round(64*getResources().getDisplayMetrics().density),24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);for(int j:new int[]{2,3,1})showGauge(groups[1][j],cached("1:"+j));for(int i=2;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());refresh();}
+ public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setBackgroundColor(0xff000000);s.setBackgroundColor(0xff000000);body.setPadding(24,Math.round(64*getResources().getDisplayMetrics().density),24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);status.setTextColor(0xffffffff);body.addView(status);setContentView(s);for(int j:new int[]{2,3,1})showGauge(groups[1][j],cached("1:"+j));for(int i=2;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());refresh();}
  String cached(String key){String value=getPreferences(0).getString(key,"");if(value.isEmpty())return "Data nedostupná";long time=getPreferences(0).getLong(key+":time",0);return "Poslední uložený obsah (může být zastaralý), čas uložení: "+(time==0?"neznámý":new Date(time).toString())+"\n"+value;}
  void showGauge(String place,String value){
  String label=place.equals("Duisburg-Ruhrort")?"Duisburg":place;
@@ -34,9 +34,9 @@ public class MainActivity extends Activity {
  java.util.regex.Matcher m=java.util.regex.Pattern.compile(pattern).matcher(value);
  String reading="nedostupné";
  if(m.find()){String number=m.group(1).replaceFirst("[.,]0+$","");reading=number+" cm"+(place.equals("Duisburg-Ruhrort")?"":" NAP");if(value.contains("Poslední uložený obsah"))reading+=" (uloženo)";}
- TextView t=new TextView(this);t.setText(label+" — "+reading);t.setTextSize(20);t.setPadding(0,6,0,6);body.addView(t);
+ TextView t=new TextView(this);t.setText(label+" — "+reading);t.setTextSize(20);t.setTextColor(0xff90caf9);t.setBackgroundColor(0xff202020);t.setPadding(12,10,12,10);body.addView(t);
  }
- void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setPadding(0,16,0,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);
+ void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setTextColor(0xffffffff);t.setLinkTextColor(0xff90caf9);t.setBackgroundColor(0xff202020);t.setPadding(12,16,12,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);
  if(value.contains("https://")){Button translate=new Button(this);translate.setText("Přeložit do češtiny");body.addView(translate);TextView translated=new TextView(this);translated.setTextIsSelectable(true);body.addView(translated);translate.setOnClickListener(v->{String lang=title.endsWith("— DE")||title.contains("Duisburg")||title.contains("Schwelgern")||title.contains("Rhein Grenze")?"de":"nl";translateText(value,lang,translated,translate);});}
  }
  void translateText(String original,String lang,TextView target,Button trigger){
