@@ -21,8 +21,8 @@ public class MainActivity extends Activity {
  {"Plavební hlášení","Europoort","Mississippihaven","Dintelhaven","Hartelkanaal","Oude Maas","Dordrecht","Beneden Merwede","Boven Merwede","Nieuwe Merwede","Hollandsch Diep Moerdijkbrug Volkeraksluizen","Waal","Bijlandsch Kanaal","Boven-Rijn Lobith","Rhein Grenze Duisburg Schwelgern"},
  {"Vodní stavy","Duisburg-Ruhrort","Lobith","Nijmegen"},
  {"MGD","Waal Minst Gepeilde Diepte"},
- {"Počasí","Europoort","Maasvlakte","Hoek van Holland","Rotterdam","Rotterdam Airport","Dordrecht","Gorinchem","Nijmegen","Duisburg","Schwelgern"},
- {"Příliv a odliv","Hoek van Holland","Europoort","Dintelhaven","Rotterdam","Oude Maas Spijkenisserbrug","Dordrecht","Gorinchem","Moerdijk"}};
+ {"Počasí","Europoort","Hoek van Holland","Rozenburg"},
+ {"Příliv a odliv","Hoek van Holland","Hartelkanaal Hartelbrug","Oude Maas Spijkenisserbrug","Moerdijk"}};
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
