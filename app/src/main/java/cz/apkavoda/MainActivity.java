@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
  {"Plavební hlášení","Europoort","Mississippihaven","Dintelhaven","Hartelkanaal","Oude Maas","Dordrecht","Beneden Merwede","Boven Merwede","Nieuwe Merwede","Hollandsch Diep Moerdijkbrug Volkeraksluizen","Waal","Bijlandsch Kanaal","Boven-Rijn Lobith","Rhein Grenze Duisburg Schwelgern"},
  {"Vodní stavy","Duisburg-Ruhrort","Lobith","Nijmegen"},
  {"MGD","Waal Minst Gepeilde Diepte"},
- {"Počasí","Europoort","Hoek van Holland","Rozenburg"},
+ {"Počasí","Duisburg","Europoort","Hoek van Holland","Rozenburg"},
  {"Příliv a odliv","Hoek van Holland","Hartelkanaal Hartelbrug","Oude Maas Spijkenisserbrug","Moerdijk"}};
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
@@ -379,6 +379,15 @@ public class MainActivity extends Activity {
  }
 
 
+
+ String maaslandMgd(){try{Document d=Jsoup.connect("https://maaslandnautischedienstverlening.nl/mgd-informatieservice/").timeout(15000).get();StringBuilder s=new StringBuilder();for(Element r:d.select("tr")){String t=r.text();if(t.toLowerCase(Locale.ROOT).contains("spijk")&&t.toLowerCase(Locale.ROOT).contains("woudrichem"))s.append(t).append("\n");}return s.toString();}catch(Exception e){failure("Maasland MGD",e);return "";}}
+ String mgdDays(String raw){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("dd-MM-yyyy",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));String today=f.format(new Date()),tomorrow=f.format(new Date(System.currentTimeMillis()+86400000L));StringBuilder a=new StringBuilder(),b=new StringBuilder();for(String l:raw.split("\\n")){if(l.contains(today))a.append(l).append("\n");if(l.contains(tomorrow))b.append(l).append("\n");}return "Dnes:\n"+(a.length()==0?"Nedostupné\n":a)+"Zítra:\n"+(b.length()==0?"Nedostupné\n":b);}
+ String weather48(String place){
+ double lat=51.95,lon=4.14;if(place.equals("Duisburg")){lat=51.45;lon=6.73;}else if(place.equals("Hoek van Holland")){lat=51.98;lon=4.13;}else if(place.equals("Rozenburg")){lat=51.90;lon=4.25;}
+ String url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&hourly=temperature_2m,precipitation,weather_code,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FAmsterdam&forecast_days=3";
+ try{org.json.JSONObject h=new org.json.JSONObject(Jsoup.connect(url).ignoreContentType(true).timeout(15000).execute().body()).getJSONObject("hourly");org.json.JSONArray times=h.getJSONArray("time");java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));long now=System.currentTimeMillis();StringBuilder out=new StringBuilder("Modelová předpověď na 48 h\n");String[] dirs={"S","SSV","SV","VSV","V","VJV","JV","JJV","J","JJZ","JZ","ZJZ","Z","ZSZ","SZ","SSZ"};double[] thresholds={1,6,12,20,29,39,50,62,75,89,103,118};for(int i=0;i<times.length();i++){String t=times.getString(i);long ts=fmt.parse(t).getTime();if(ts<now||ts>now+172800000L)continue;int hour=Integer.parseInt(t.substring(11,13));if(hour%6!=0&&out.length()>40)continue;double speed=h.getJSONArray("wind_speed_10m").optDouble(i);int b=0;while(b<thresholds.length&&speed>=thresholds[b])b++;double dir=h.getJSONArray("wind_direction_10m").optDouble(i);int wc=h.getJSONArray("weather_code").optInt(i,-1);out.append(t.replace('T',' ')).append(" ").append(hour<6?"Noc":hour<12?"Ráno":hour<18?"Odpoledne":"Večer").append("\n").append(h.getJSONArray("temperature_2m").optString(i)).append(" °C | vítr ").append(Double.isNaN(dir)?"?":dirs[((int)Math.round(dir/22.5))%16]).append(" ").append(Double.isNaN(speed)?"?":b).append(" Bft | nárazy ").append(h.getJSONArray("wind_gusts_10m").optString(i)).append(" km/h\nSrážky ").append(h.getJSONArray("precipitation").optString(i)).append(" mm/h | dohlednost ").append(h.getJSONArray("visibility").optString(i)).append(" m | mlha ").append(wc==45||wc==48?"ano":wc<0?"nedostupné":"neindikována").append("\n\n");}return out+"\n"+url;}catch(Exception e){failure("Open-Meteo",e);return "";}
+ }
+
  String mgd(){
  String url="https://www.vaarweginformatie.nl/frp/hydro/mgd";
  CompletableFuture<String> done=new CompletableFuture<>();
@@ -395,7 +404,7 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(60,TimeUnit.SECONDS);return value.isEmpty()?"":value+"\nPředpověď na další den: samostatná hodnota zatím neověřena.\n"+url;}
+ try{String value=done.get(60,TimeUnit.SECONDS);return mgdDays(value+"\n"+maaslandMgd())+"\n"+url+"\nhttps://maaslandnautischedienstverlening.nl/mgd-informatieservice/";}
  catch(Exception e){failure("Vaarweginformatie MGD",e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
@@ -442,7 +451,7 @@ public class MainActivity extends Activity {
  String direct(int group,String place){ 
  if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():rwsGauge(place);String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2)return mgd();
- if(group==3)return weather(place);
+ if(group==3){String v=weather48(place);return v.isEmpty()&&!place.equals("Duisburg")?weather(place):v;}
  
  if(group==4)return tide(place);
  String[] urls;
