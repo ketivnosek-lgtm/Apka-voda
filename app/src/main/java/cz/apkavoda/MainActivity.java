@@ -297,8 +297,8 @@ public class MainActivity extends Activity {
  }
 
 
- String rijnpegelMgd(){
- String url="https://rijnpegel.nl/mgd/";
+ String mgd(){
+ String url="https://www.vaarweginformatie.nl/frp/hydro/mgd";
  CompletableFuture<String> done=new CompletableFuture<>();
  runOnUiThread(()->{
  if(browser!=null)browser.destroy();
@@ -313,27 +313,20 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(55,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\nDoplňkový neoficiální zdroj — pouze zobrazená MGD, nikoli výpočet ponoru.\n"+value;}
- catch(Exception e){failure(url,e);return "";}
+ try{String value=done.get(60,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\n"+value;}
+ catch(Exception e){failure("Vaarweginformatie MGD",e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
  void pollMgd(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
  if(done.isDone()||view!=browser)return;
- String script="(function(){let t=document.body?document.body.innerText:'';let m=t.match(/Waal\\s*[·:]?\\s*actuele MGD[^\\n]*\\s+(\\d{2,4})\\s*cm/i);return m?'Waal · actuele MGD: '+m[1]+' cm':'';})()";
+ String script="(function(){let out=[];for(let table of document.querySelectorAll('table,[role=table],[role=grid]')){let rows=Array.from(table.querySelectorAll('tr,[role=row]'));let head=rows.filter(r=>r.querySelector('th,[role=columnheader]')).map(r=>r.innerText);let matches=rows.filter(r=>/\\bWaal\\b/i.test(r.innerText)&&/\\d/.test(r.innerText)).map(r=>r.innerText);if(matches.length)out.push(head.concat(matches).join('\\n'));}if(out.length)return out.join('\\n\\n');let t=document.body?document.body.innerText:'';let lines=t.split('\\n');for(let i=0;i<lines.length;i++){if(/\\bWaal\\b/i.test(lines[i])){let s=lines.slice(Math.max(0,i-2),i+12).join('\\n');if(/\\d{2,4}\\s*cm|\\d+[,.]\\d+\\s*m\\b/i.test(s))out.push(s);}}return [...new Set(out)].join('\\n\\n');})()";
  view.evaluateJavascript(script,raw->{
  if(done.isDone())return;
- try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(value.matches("(?s).*\\d{2,4}\\s*cm.*")){done.complete(value);return;}}
- catch(Exception e){failure("Rijnpegel MGD",e);}
- if(attempt>=22){done.complete("");return;}
+ try{String v=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(v.matches("(?is).*\\bWaal\\b.*")&&v.matches("(?s).*\\d.*")){done.complete(v);return;}}catch(Exception ignored){}
+ if(attempt>=25){done.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollMgd(view,done,attempt+1),2000);
  });
  }
-
- String mgd(){
- String value=rijnpegelMgd();
- return value;
- }
-
  String weather(String place){
  String url=place.equals("Europoort")?"https://www.weeronline.nl/Europa/Nederland/Europoort/4057926":place.equals("Hoek van Holland")?"https://www.weeronline.nl/Europa/Nederland/Hoek-van-Holland/4057928":"https://www.weeronline.nl/Europa/Nederland/Rozenburg/4057934";
  CompletableFuture<String> done=new CompletableFuture<>();
