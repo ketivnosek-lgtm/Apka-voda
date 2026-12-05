@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
  }
  void pollMgd(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
  if(done.isDone()||view!=browser)return;
- String script="(function(){let a=Array.from(document.querySelectorAll('body *')).filter(e=>e.children.length===0&&e.innerText&&e.innerText.includes('Waal')&&e.innerText.includes('actuele MGD'));for(let e of a){let p=e;for(let i=0;i<4&&p;i++,p=p.parentElement){let t=p.innerText||'';if(t.length<1800&&/\\d{2,4}\\s*cm/i.test(t)&&!/aflaaddiepte/i.test(t))return t;}}return '';})()";
+ String script="(function(){let t=document.body?document.body.innerText:'';let m=t.match(/Waal\\s*[·:]?\\s*actuele MGD[^\\n]*\\s+(\\d{2,4})\\s*cm/i);return m?'Waal · actuele MGD: '+m[1]+' cm':'';})()";
  view.evaluateJavascript(script,raw->{
  if(done.isDone())return;
  try{String value=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(value.matches("(?s).*\\d{2,4}\\s*cm.*")){done.complete(value);return;}}
@@ -330,39 +330,8 @@ public class MainActivity extends Activity {
  }
 
  String mgd(){
- StringBuilder out=new StringBuilder();
- for(int sub=1;sub<=12;sub++){
- String page="720-"+sub;
- String url="https://teletekst-data.nos.nl/json/"+page;
- try{
- String raw=Jsoup.connect(url).ignoreContentType(true).timeout(12000).execute().body();
- org.json.JSONObject json=new org.json.JSONObject(raw);
- Document doc=Jsoup.parse(json.optString("content",""));
- String value=doc.body().wholeText().trim();
- String lower=value.toLowerCase(Locale.ROOT);
- if(lower.contains("waal")&&(lower.contains("diepte")||lower.contains("mgd"))&&value.matches("(?s).*\\d{2,3}.*")){
- out.append(url).append("\n").append(value).append("\n\n");
- }
- }catch(Exception e){failure("NOS MGD "+page,e);}
- }
- if(out.length()==0)try{
- String url="https://nos.nl/teletekst/720";
- Document d=Jsoup.connect(url).timeout(12000).get();
- for(Element pre:d.select("pre")){String v=pre.wholeText();String l=v.toLowerCase(Locale.ROOT);if(l.contains("waal")&&(l.contains("diepte")||l.contains("mgd"))&&v.matches("(?s).*\\d{2,3}.*"))out.append(url).append("\n").append(v).append("\n");}
- }catch(Exception e){failure("NOS HTML MGD",e);}
- String backup="https://maaslandnautischedienstverlening.nl/mgd-informatieservice/";
- try{
- Document doc=Jsoup.connect(backup).timeout(12000).get();
- for(Element table:doc.select("table")){
- String value=table.wholeText();String lower=value.toLowerCase(Locale.ROOT);
- if(lower.contains("waal")&&value.matches("(?s).*\\d{2,3}.*")){
- out.append(backup).append("\n");for(Element row:table.select("tr"))out.append(String.join(" | ",row.select("td,th").eachText())).append("\n");out.append("\n");
- }
- }
- }catch(Exception e){failure("MGD HTML",e);}
- String rendered=rijnpegelMgd();if(!rendered.isEmpty())out.append(rendered).append("\n\n");
- if(out.length()==0)return "";
- return "Neověřená úplnost a aktuálnost MGD — "+new Date()+"\n"+out+"MGD není garantovaná hloubka. Chybějící úseky a předpovědi nejsou dopočítávány. Ověřte datum publikace a originál.";
+ String value=rijnpegelMgd();
+ return value;
  }
 
  String weather(String place){
