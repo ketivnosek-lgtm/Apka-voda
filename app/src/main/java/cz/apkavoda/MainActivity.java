@@ -354,7 +354,7 @@ public class MainActivity extends Activity {
  }
  }catch(Exception e){failure("NOS MGD "+page,e);}
  }
- String backup="https://maaslandnautischedienstverlening.nl/mgd/";
+ String backup="https://maaslandnautischedienstverlening.nl/mgd-informatieservice/";
  try{
  Document doc=Jsoup.connect(backup).timeout(12000).get();
  for(Element table:doc.select("table")){
@@ -372,13 +372,13 @@ public class MainActivity extends Activity {
  String direct(int group,String place){ 
  if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():rwsGauge(place);String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
  if(group==2)return mgd();
- if(group==3){String local=search(place+" "+(place.equals("Duisburg")||place.equals("Schwelgern")?"Wetter Wind Böen Vorhersage site:dwd.de":"weer wind windstoten verwachting site:knmi.nl"));if(!local.isEmpty())return local;}
+ 
  if(group==4)return tide(place);
  String[] urls;
  if(group==0)urls=new String[]{"https://www.vaarweginformatie.nl/","https://www.elwis.de/DE/dynamisch/Nfb/","https://pin.portofrotterdam.com/"};
  else if(group==1)urls=place.equals("Duisburg-Ruhrort")?new String[]{"https://www.pegelonline.wsv.de/gast/stammdaten?pegelnr=2770010"}:new String[]{"https://waterberichtgeving.rws.nl/"};
  else if(group==2)urls=new String[]{"https://www.vaarweginformatie.nl/"};
- else if(group==3)urls=new String[]{"https://www.knmi.nl/nederland-nu/maritiem/marifoon","https://www.dwd.de/DE/wetter/wetterundklima_vorort/nordrhein-westfalen/nrw_node.html"};
+ else if(group==3)urls=new String[]{"https://www.knmi.nl/nederland-nu/maritiem/marifoon"};
  else urls=new String[]{"https://waterberichtgeving.rws.nl/dynamisch/hwlwtabel/rijnmaasmonding_long.html"};
  StringBuilder out=new StringBuilder();
  for(String url:urls){try{
