@@ -366,34 +366,34 @@ public class MainActivity extends Activity {
  }
 
  String weather(String place){
- String coords=place.equals("Europoort")?"lat=51.95&lon=4.12":place.equals("Hoek van Holland")?"lat=51.98&lon=4.13":"lat=51.90&lon=4.25";
- String url="https://api.met.no/weatherapi/locationforecast/2.0/complete?"+coords;
- try{
- String raw=Jsoup.connect(url).userAgent("ApkaVoda/1.0 (https://github.com/ketivnosek-lgtm/Apka-voda)").ignoreContentType(true).timeout(15000).execute().body();
- org.json.JSONArray ts=new org.json.JSONObject(raw).getJSONObject("properties").getJSONArray("timeseries");
- java.time.ZoneId zone=java.time.ZoneId.of("Europe/Amsterdam");
- java.time.LocalDate today=java.time.LocalDate.now(zone);
- StringBuilder out=new StringBuilder("MET Norway — modelová předpověď, nikoli měření\n");
- String[] dirs={"S","SV","V","JV","J","JZ","Z","SZ"};
- double[] limits={0.3,1.6,3.4,5.5,8,10.8,13.9,17.2,20.8,24.5,28.5,32.7};
- int count=0;
- for(int k=0;k<ts.length();k++){
- org.json.JSONObject t=ts.getJSONObject(k),data=t.getJSONObject("data"),d=data.getJSONObject("instant").getJSONObject("details");
- java.time.ZonedDateTime time=java.time.Instant.parse(t.getString("time")).atZone(zone);
- if(time.toLocalDate().isBefore(today)||time.toLocalDate().isAfter(today.plusDays(1)))continue;
- if(count>0&&time.getHour()%6!=0)continue;
- if(!d.has("wind_speed")||!d.has("air_temperature"))continue;
- double wind=d.getDouble("wind_speed");int bft=0;while(bft<limits.length&&wind>=limits[bft])bft++;
- String dir=d.has("wind_from_direction")?dirs[((int)Math.round(d.getDouble("wind_from_direction")/45.0))%8]:"?";
- out.append(time.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm"))).append(" | ").append(dir).append(" ").append(bft).append(" Bft / ").append(Math.round(wind*3.6)).append(" km/h | ").append(d.getDouble("air_temperature")).append(" °C");
- if(d.has("wind_speed_of_gust"))out.append(" | nárazy ").append(Math.round(d.getDouble("wind_speed_of_gust")*3.6)).append(" km/h");
- org.json.JSONObject next=data.optJSONObject("next_6_hours");if(next!=null){org.json.JSONObject details=next.optJSONObject("details");if(details!=null&&details.has("precipitation_amount"))out.append(" | srážky za 6 h ").append(details.getDouble("precipitation_amount")).append(" mm");}
- if(d.has("fog_area_fraction"))out.append(" | pokrytí mlhou ").append(d.getDouble("fog_area_fraction")).append(" %");
- out.append("\n");count++;
+ String url=place.equals("Europoort")?"https://www.weeronline.nl/Europa/Nederland/Europoort/4057926":place.equals("Hoek van Holland")?"https://www.weeronline.nl/Europa/Nederland/Hoek-van-Holland/4057928":"https://www.weeronline.nl/Europa/Nederland/Rozenburg/4057934";
+ CompletableFuture<String> done=new CompletableFuture<>();
+ runOnUiThread(()->{
+ if(browser!=null)browser.destroy();
+ browser=new android.webkit.WebView(this);
+ browser.getSettings().setJavaScriptEnabled(true);
+ browser.getSettings().setDomStorageEnabled(true);
+ browser.getSettings().setAllowFileAccess(false);
+ browser.getSettings().setAllowContentAccess(false);
+ browser.setWebViewClient(new android.webkit.WebViewClient(){
+ boolean started=false;
+ @Override public void onPageFinished(android.webkit.WebView view,String u){if(!started){started=true;pollWeather(view,done,0);}}
+ });
+ browser.loadUrl(url);
+ });
+ try{String value=done.get(40,TimeUnit.SECONDS);return value.isEmpty()?"":"Weeronline — zveřejněná předpověď\n"+value+"\n"+url;}
+ catch(Exception e){failure("Weeronline",e);return "";}
+ finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
- if(count==0)return "";
- return out+"Dohlednost a výstrahy: tento zdroj neověřuje.\n"+url;
- }catch(Exception e){failure("MET Norway",e);return "";}
+ void pollWeather(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
+ if(done.isDone()||view!=browser)return;
+ String script="(function(){let t=document.body?document.body.innerText:'';let out=[];for(let pair of [['Het komende uur','Weer vandaag'],['Weer vandaag','Neerslagradar'],['5 dagen weersverwachting','14-daagse weersverwachting']]){let a=t.indexOf(pair[0]),b=t.indexOf(pair[1],a+pair[0].length);if(a>=0&&b>a&&b-a<3500)out.push(t.slice(a,b).trim());}return out.join('\\n\\n');})()";
+ view.evaluateJavascript(script,raw->{
+ if(done.isDone())return;
+ try{String v=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(v.contains("Weer vandaag")&&v.contains("5 dagen weersverwachting")&&v.contains("°")){done.complete(v.replace("Het komende uur","Nejbližší hodina").replace("Weer vandaag","Dnes").replace("5 dagen weersverwachting","Výhled na 5 dní").replace("Ochtend","Ráno").replace("Middag","Odpoledne").replace("Avond","Večer").replace("Nacht","Noc"));return;}}catch(Exception ignored){}
+ if(attempt>=15){done.complete("");return;}
+ new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollWeather(view,done,attempt+1),2000);
+ });
  }
  String direct(int group,String place){ 
  if(group==1){String gauge=place.equals("Duisburg-Ruhrort")?germanGauge():rwsGauge(place);String history=elwisGauge(place,false);String forecast=elwisGauge(place,true);if((!gauge.isEmpty()&&!gauge.startsWith("Test PEGELONLINE selhal"))||!history.isEmpty()||!forecast.isEmpty())return "Neověřená úplnost vodních stavů — "+new Date()+"\n"+gauge+"\n"+history+"\n"+forecast+"\nChybějící údaje a předpovědi nejsou ověřeny; bez vlastních výpočtů."; }
