@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
- final String[] pages={"Duisburg","Lobith","Nijmegen","Europoort","Hoek van Holland","Rozenburg","Hartelbrug","Spijkenisse","Moerdijk","Zdroje"};
+ final String[] pages={"Duisburg","Lobith","Nijmegen","Europoort","Hoek van Holland","Rozenburg","Hartelbrug","Spijkenisse","Moerdijk","Hartelmond","Harmsenbrug","Zdroje"};
  final Map<String,LinearLayout> panels=new LinkedHashMap<>();
  String activePage="Duisburg";
  void selectPage(String name){activePage=name;for(String p:pages)panels.get(p).setVisibility(p.equals(name)?android.view.View.VISIBLE:android.view.View.GONE);}
@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
  final String value=result;final int section=i;final String place=groups[i][j];runOnUiThread(()->{if(section==1)showGauge(place,value);else show(title,value);});
  }
  loadDuisburgForecast();
+ runOnUiThread(()->{for(String p:new String[]{"Hoek van Holland","Hartelmond","Spijkenisse","Harmsenbrug"})show(p+" – proudění","Rychlost, směr a čas obratu: zatím nedostupné.\nhttps://weather-tide.portofrotterdam.com/");});
  for(int i:new int[]{4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
@@ -294,9 +295,12 @@ public class MainActivity extends Activity {
  if(selected&&normalized.matches("^\\d{2}-\\d{2}-\\d{4}.*"))rows.append(line).append('\n');
  }
  if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*")){
- StringBuilder compact=new StringBuilder();java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));long now=System.currentTimeMillis();
- for(String line:rows.toString().split("\\n")){String[] a=line.split("\\s*\\|\\s*");if(a.length<3||!a[0].matches("\\d{2}-\\d{2}-\\d{4}"))continue;try{long when=fmt.parse(a[0]+" "+a[1]).getTime();if(when>=now&&when<=now+172800000L)compact.append(a[0]).append(" ").append(a[1]).append(" | ").append(a[2]).append(" cm NAP\n");}catch(Exception ignored){}}
- if(compact.length()>0)return stationLabel+compact+url;
+ StringBuilder compact=new StringBuilder("Čas | HW/LW | předpověď | astronomická hladina (cm NAP)\n");java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));long now=System.currentTimeMillis();
+ TreeMap<Long,int[]> points=new TreeMap<>();
+ for(String line:rows.toString().split("\\n")){String[] a=line.split("\\s*\\|\\s*");if(a.length<4||!a[0].matches("\\d{2}-\\d{2}-\\d{4}"))continue;try{long when=fmt.parse(a[0]+" "+a[1]).getTime();points.put(when,new int[]{Integer.parseInt(a[2]),Integer.parseInt(a[3])});}catch(Exception ignored){}}
+ for(long when:points.keySet()){if(when<now||when>now+172800000L)continue;int[] v=points.get(when);Long prev=points.lowerKey(when),next=points.higherKey(when);String kind="—";if(prev!=null||next!=null){boolean high=(prev==null||v[1]>points.get(prev)[1])&&(next==null||v[1]>points.get(next)[1]);boolean low=(prev==null||v[1]<points.get(prev)[1])&&(next==null||v[1]<points.get(next)[1]);if(high)kind="HW";else if(low)kind="LW";}compact.append(fmt.format(new Date(when))).append(" | ").append(kind).append(" | ").append(v[0]).append(" | ").append(v[1]).append("\n");}
+ if(compact.toString().split("\\n").length<2)compact.setLength(0);
+ if(compact.length()>0)return stationLabel+compact+"\nProud a čas obratu: zatím nedostupné.\n"+url;
  }
  }catch(Exception e){failure("Tide",e);}return "";
  }
