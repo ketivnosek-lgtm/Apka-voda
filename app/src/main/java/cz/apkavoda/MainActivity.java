@@ -79,11 +79,11 @@ public class MainActivity extends Activity {
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
  String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
- if(result.isEmpty())result="Údaje nedostupné.\n"+diagnostics.toString()+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ if(result.isEmpty())result="Údaje nedostupné.\n"+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje")&&diagnostics.length()==0)getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains(key)&&!result.startsWith("Neověřený obsah zdroje"))result+="\nDílčí chyba načtení; předchozí uložený obsah zachován.\n"+cached(key);
  if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
- if(!diagnostics.toString().isEmpty()&&!result.contains(diagnostics.toString()))result+="\nChyby dílčích zdrojů:\n"+diagnostics;
+ 
  final String value=result;final int section=i;final String place=groups[i][j];runOnUiThread(()->{if(section==1)showGauge(place,value);else show(title,value);});
  }
  loadDuisburgForecast();
@@ -92,11 +92,11 @@ public class MainActivity extends Activity {
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
  String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
- if(result.isEmpty())result="Údaje nedostupné.\n"+diagnostics.toString()+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ if(result.isEmpty())result="Údaje nedostupné.\n"+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje")&&diagnostics.length()==0)getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains(key)&&!result.startsWith("Neověřený obsah zdroje"))result+="\nDílčí chyba načtení; předchozí uložený obsah zachován.\n"+cached(key);
  if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
- if(!diagnostics.toString().isEmpty()&&!result.contains(diagnostics.toString()))result+="\nChyby dílčích zdrojů:\n"+diagnostics;
+ 
  final String value=result;runOnUiThread(()->show(title,value));
  }
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
  }
  if(values.isEmpty())throw new Exception("Tabulka předpovědi nebyla rozpoznána");
  StringBuilder rows=new StringBuilder("Vydáno: "+issued+" (SEČ/SELČ)\nDatum a čas     cm     Typ\n");
- for(long t:values.keySet())rows.append(fmt.format(new Date(t))).append("   ").append(values.get(t)).append("   ").append(kinds.get(t)).append("\n");
+ for(long t:values.keySet())if(Arrays.asList("01:00","15:00","23:00").contains(fmt.format(new Date(t)).substring(11)))rows.append(fmt.format(new Date(t))).append("   ").append(values.get(t)).append("   ").append(kinds.get(t)).append("\n");
  runOnUiThread(()->{
  show("Duisburg – předpověď ELWIS (48 h)",rows+"\n"+forecastUrl);
  panels.get("Duisburg").addView(new android.view.View(this){
@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
  @Override protected void onDraw(android.graphics.Canvas canvas){super.onDraw(canvas);float left=65,right=getWidth()-20,top=25,bottom=getHeight()-40;int min=Collections.min(values.values()),max=Collections.max(values.values());if(max==min){min--;max++;}p.setColor(0xffaaaaaa);p.setTextSize(24);canvas.drawText(max+" cm",2,top+8,p);canvas.drawText(min+" cm",2,bottom,p);canvas.drawLine(left,top,left,bottom,p);canvas.drawLine(left,bottom,right,bottom,p);canvas.drawText("0 h",left,bottom+30,p);canvas.drawText("48 h",right-55,bottom+30,p);float px=0,py=0;boolean first=true;p.setStrokeWidth(4);for(long t:values.keySet()){float x=left+(right-left)*(t-now)/(48f*3600000),y=bottom-(bottom-top)*(values.get(t)-min)/(float)(max-min);p.setColor(kinds.get(t).equals("Odhad")?0xffffb74d:0xff90caf9);if(!first)canvas.drawLine(px,py,x,y,p);canvas.drawCircle(x,y,5,p);px=x;py=y;first=false;}}
  },new LinearLayout.LayoutParams(-1,Math.round(220*getResources().getDisplayMetrics().density)));
  });
- }catch(Exception e){failure("ELWIS forecast",e);runOnUiThread(()->show("Duisburg – předpověď ELWIS","Údaje nedostupné: "+e.getMessage()+"\n"+forecastUrl));}
+ }catch(Exception e){failure("ELWIS forecast",e);runOnUiThread(()->show("Duisburg – předpověď ELWIS","Údaje nedostupné\n"+forecastUrl));}
  }
 
  String elwisNotices(){
@@ -403,8 +403,8 @@ public class MainActivity extends Activity {
 
 
 
- String maaslandMgd(){try{Document d=Jsoup.connect("https://maaslandnautischedienstverlening.nl/mgd-informatieservice/").timeout(15000).get();StringBuilder s=new StringBuilder();for(Element r:d.select("tr")){String t=r.text();if(t.toLowerCase(Locale.ROOT).contains("spijk")&&t.toLowerCase(Locale.ROOT).contains("woudrichem"))s.append(t).append("\n");}return s.toString();}catch(Exception e){failure("Maasland MGD",e);return "";}}
- String mgdDays(String raw){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("dd-MM-yyyy",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));String today=f.format(new Date()),tomorrow=f.format(new Date(System.currentTimeMillis()+86400000L));StringBuilder a=new StringBuilder(),b=new StringBuilder();for(String l:raw.split("\\n")){if(l.contains(today))a.append(l).append("\n");if(l.contains(tomorrow))b.append(l).append("\n");}return "Dnes:\n"+(a.length()==0?"Nedostupné\n":a)+"Zítra:\n"+(b.length()==0?"Nedostupné\n":b);}
+
+ String mgdDays(String raw){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("dd-MM-yyyy",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));String today=f.format(new Date()),tomorrow=f.format(new Date(System.currentTimeMillis()+86400000L));StringBuilder a=new StringBuilder(),b=new StringBuilder();for(String l:raw.split("\\n")){if(l.contains(today))a.append(l).append("\n");if(l.contains(tomorrow))b.append(l).append("\n");}return "Dnes:\n"+(a.length()==0?"\n":a)+"Zítra:\n"+(b.length()==0?"\n":b);}
  String weather48(String place){
  double lat=51.95,lon=4.14;if(place.equals("Duisburg")){lat=51.45;lon=6.73;}else if(place.equals("Hoek van Holland")){lat=51.98;lon=4.13;}else if(place.equals("Rozenburg")){lat=51.90;lon=4.25;}
  String url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&hourly=temperature_2m,precipitation,weather_code,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FAmsterdam&forecast_days=3";
@@ -427,7 +427,7 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(60,TimeUnit.SECONDS);return mgdDays(value+"\n"+maaslandMgd())+"\n"+url+"\nhttps://maaslandnautischedienstverlening.nl/mgd-informatieservice/";}
+ try{String value=done.get(60,TimeUnit.SECONDS);return mgdDays(value)+"\n"+url;}
  catch(Exception e){failure("Vaarweginformatie MGD",e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
@@ -495,5 +495,5 @@ public class MainActivity extends Activity {
  }catch(Exception e){failure("Zdroj "+url,e);}}
  return out.toString();
  }
- boolean official(String host){if(host==null)return false;for(String d:new String[]{"rws.nl","rijkswaterstaat.nl","vaarweginformatie.nl","portofrotterdam.com","eurisportal.eu","elwis.de","pegelonline.wsv.de","knmi.nl","dwd.de","nos.nl","maaslandnautischedienstverlening.nl","rijnpegel.nl"})if(host.equals(d)||host.endsWith("."+d))return true;return false;}
+ boolean official(String host){if(host==null)return false;for(String d:new String[]{"rws.nl","rijkswaterstaat.nl","vaarweginformatie.nl","portofrotterdam.com","eurisportal.eu","elwis.de","pegelonline.wsv.de","knmi.nl","dwd.de","nos.nl","rijnpegel.nl"})if(host.equals(d)||host.endsWith("."+d))return true;return false;}
 }
