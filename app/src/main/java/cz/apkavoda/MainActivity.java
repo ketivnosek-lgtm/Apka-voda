@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
- public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);for(int j:new int[]{2,3,1})showGauge(groups[1][j],cached("1:"+j));show("Plavební hlášení — NL",cached("route:nl"));show("Plavební hlášení — DE",cached("route:de"));for(int i=2;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());}
+ public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,24,24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);body.addView(status);setContentView(s);for(int j:new int[]{2,3,1})showGauge(groups[1][j],cached("1:"+j));for(int i=2;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());}
  String cached(String key){String value=getPreferences(0).getString(key,"");if(value.isEmpty())return "Data nedostupná";long time=getPreferences(0).getLong(key+":time",0);return "Poslední uložený obsah (může být zastaralý), čas uložení: "+(time==0?"neznámý":new Date(time).toString())+"\n"+value;}
  void showGauge(String place,String value){
  String label=place.equals("Duisburg-Ruhrort")?"Duisburg":place;
@@ -78,16 +78,6 @@ public class MainActivity extends Activity {
  if(!diagnostics.toString().isEmpty()&&!result.contains(diagnostics.toString()))result+="\nChyby dílčích zdrojů:\n"+diagnostics;
  final String value=result;final int section=i;final String place=groups[i][j];runOnUiThread(()->{if(section==1)showGauge(place,value);else show(title,value);});
  }
- runOnUiThread(()->status.setText("Načítám plavební hlášení celé trasy…"));
- diagnostics.setLength(0);String nl;try{nl=renderedNotices(null);}catch(Exception e){failure("NL registry",e);nl="";} final String nlResult=nl;final String nlDiagnostics=diagnostics.toString();
- String route=nl.isEmpty()?"Nizozemský registr: žádné odpovídající hlášení se nepodařilo získat. Úplnost neověřena.":nl;
- if(!nl.isEmpty()&&nlDiagnostics.isEmpty())getPreferences(0).edit().putString("route:nl",nl).putLong("route:nl:time",System.currentTimeMillis()).apply();
- else if(getPreferences(0).contains("route:nl"))route+="\n"+cached("route:nl");
- diagnostics.setLength(0);String de;try{de=elwisNotices();}catch(Exception e){failure("ELWIS registry",e);de="";} final String deResult=de;final String deDiagnostics=diagnostics.toString();route+="\nELWIS — neověřená úplnost\n"+(de.isEmpty()?"Hlášení se nepodařilo získat.\n":de)+"\nNelze potvrdit volnou plavbu.\nhttps://www.elwis.de/DE/dynamisch/Nfb/NfbSearch\nhttps://pin.portofrotterdam.com/";
- final String nlDisplay=(nlResult.isEmpty()?"Nizozemský registr: úplnost neověřena.\n":nlResult+"\n")+nlDiagnostics+((nlResult.isEmpty()||!nlDiagnostics.isEmpty())&&getPreferences(0).contains("route:nl")?"\n"+cached("route:nl"):"");
- final String deDisplay=(deResult.isEmpty()?"ELWIS: hlášení se nepodařilo získat. Nelze potvrdit volnou plavbu.\n":"Neověřená úplnost ELWIS\n"+deResult+"\n")+deDiagnostics+((deResult.isEmpty()||!deDiagnostics.isEmpty())&&getPreferences(0).contains("route:de")?"\n"+cached("route:de"):"");
- runOnUiThread(()->{show("Plavební hlášení — NL",nlDisplay);show("Plavební hlášení — DE",deDisplay);});
- if(!de.isEmpty()&&deDiagnostics.isEmpty())getPreferences(0).edit().putString("route:de",de).putLong("route:de:time",System.currentTimeMillis()).apply();
  for(int i:new int[]{4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
@@ -341,7 +331,8 @@ public class MainActivity extends Activity {
 
  String mgd(){
  StringBuilder out=new StringBuilder();
- for(String page:new String[]{"720-10","720-12"}){
+ for(int sub=1;sub<=12;sub++){
+ String page="720-"+sub;
  String url="https://teletekst-data.nos.nl/json/"+page;
  try{
  String raw=Jsoup.connect(url).ignoreContentType(true).timeout(12000).execute().body();
@@ -354,6 +345,11 @@ public class MainActivity extends Activity {
  }
  }catch(Exception e){failure("NOS MGD "+page,e);}
  }
+ if(out.length()==0)try{
+ String url="https://nos.nl/teletekst/720";
+ Document d=Jsoup.connect(url).timeout(12000).get();
+ for(Element pre:d.select("pre")){String v=pre.wholeText();String l=v.toLowerCase(Locale.ROOT);if(l.contains("waal")&&(l.contains("diepte")||l.contains("mgd"))&&v.matches("(?s).*\\d{2,3}.*"))out.append(url).append("\n").append(v).append("\n");}
+ }catch(Exception e){failure("NOS HTML MGD",e);}
  String backup="https://maaslandnautischedienstverlening.nl/mgd-informatieservice/";
  try{
  Document doc=Jsoup.connect(backup).timeout(12000).get();
