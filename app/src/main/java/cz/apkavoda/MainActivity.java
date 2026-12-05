@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
  if(!diagnostics.toString().isEmpty()&&!result.contains(diagnostics.toString()))result+="\nChyby dílčích zdrojů:\n"+diagnostics;
  final String value=result;final int section=i;final String place=groups[i][j];runOnUiThread(()->{if(section==1)showGauge(place,value);else show(title,value);});
  }
+ loadDuisburgForecast();
  for(int i:new int[]{4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
@@ -99,6 +100,52 @@ public class MainActivity extends Activity {
  }
  }finally{runOnUiThread(()->{status.setText("Aktualizace: "+new Date()+". Úplnost neověřena.");button.setEnabled(true);});}
  });
+ }
+
+
+ final String forecastUrl="https://www.elwis.de/DE/dynamisch/Wasserstaende/Pegelvorhersage:DUISBURG-RUHRORT";
+ void loadDuisburgForecast(){
+ try{
+ Document d=Jsoup.connect(forecastUrl).timeout(15000).get();
+ String all=d.body().text();
+ java.util.regex.Matcher issue=java.util.regex.Pattern.compile("Vorhersagen und Abschätzungen vom:\\s*(\\d{2}\\.\\d{2}\\.\\d{4})\\s*um\\s*(\\d{2}:\\d{2})").matcher(all);
+ if(!issue.find())throw new Exception("Datum vydání nenalezeno");
+ String issued=issue.group(1)+" "+issue.group(2);
+ java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));fmt.setLenient(false);
+ long now=System.currentTimeMillis(),limit=now+48L*3600000;
+ TreeMap<Long,Integer> values=new TreeMap<>();Map<Long,String> kinds=new HashMap<>();
+ for(Element table:d.select("table")){
+ ArrayList<String> dates=new ArrayList<>(),types=new ArrayList<>();
+ for(Element row:table.select("tr")){
+ org.jsoup.select.Elements cells=row.select("th,td");
+ if(cells.isEmpty())continue;
+ if(dates.isEmpty()){
+ for(Element cell:cells){java.util.regex.Matcher date=java.util.regex.Pattern.compile("\\d{2}\\.\\d{2}\\.\\d{4}").matcher(cell.text());if(date.find()){dates.add(date.group());types.add(cell.text().contains("Abschätzung")?"Odhad":cell.text().contains("Vorhersage")?"Předpověď":"Měření");}}
+ continue;}
+ int ti=-1;String time="";
+ for(int i=0;i<cells.size();i++){String s=cells.get(i).text().trim();if(s.matches("\\d{2}:\\d{2}:\\d{2}")){ti=i;time=s.substring(0,5);break;}}
+ if(ti<0)continue;
+ int pos=ti+1;
+ for(int j=0;j<dates.size()&&pos<cells.size();j++){
+ String kind=types.get(j),v=cells.get(pos++).text().trim();
+ if(kind.equals("Měření")){if(pos<cells.size()&&cells.get(pos).text().trim().startsWith("("))pos++;continue;}
+ if(!v.matches("\\d{1,4}"))continue;
+ long stamp=fmt.parse(dates.get(j)+" "+time).getTime();
+ if(stamp>=now&&stamp<=limit&&(!values.containsKey(stamp)||kind.equals("Předpověď"))){values.put(stamp,Integer.parseInt(v));kinds.put(stamp,kind);}
+ }
+ }
+ }
+ if(values.isEmpty())throw new Exception("Tabulka předpovědi nebyla rozpoznána");
+ StringBuilder rows=new StringBuilder("Vydáno: "+issued+" (SEČ/SELČ)\nDatum a čas     cm     Typ\n");
+ for(long t:values.keySet())rows.append(fmt.format(new Date(t))).append("   ").append(values.get(t)).append("   ").append(kinds.get(t)).append("\n");
+ runOnUiThread(()->{
+ show("Duisburg – předpověď ELWIS (48 h)",rows+"\n"+forecastUrl);
+ panels.get("Duisburg").addView(new android.view.View(this){
+ final android.graphics.Paint p=new android.graphics.Paint(3);
+ @Override protected void onDraw(android.graphics.Canvas canvas){super.onDraw(canvas);float left=65,right=getWidth()-20,top=25,bottom=getHeight()-40;int min=Collections.min(values.values()),max=Collections.max(values.values());if(max==min){min--;max++;}p.setColor(0xffaaaaaa);p.setTextSize(24);canvas.drawText(max+" cm",2,top+8,p);canvas.drawText(min+" cm",2,bottom,p);canvas.drawLine(left,top,left,bottom,p);canvas.drawLine(left,bottom,right,bottom,p);canvas.drawText("0 h",left,bottom+30,p);canvas.drawText("48 h",right-55,bottom+30,p);float px=0,py=0;boolean first=true;p.setStrokeWidth(4);for(long t:values.keySet()){float x=left+(right-left)*(t-now)/(48f*3600000),y=bottom-(bottom-top)*(values.get(t)-min)/(float)(max-min);p.setColor(kinds.get(t).equals("Odhad")?0xffffb74d:0xff90caf9);if(!first)canvas.drawLine(px,py,x,y,p);canvas.drawCircle(x,y,5,p);px=x;py=y;first=false;}}
+ },new LinearLayout.LayoutParams(-1,Math.round(220*getResources().getDisplayMetrics().density)));
+ });
+ }catch(Exception e){failure("ELWIS forecast",e);runOnUiThread(()->show("Duisburg – předpověď ELWIS","Údaje nedostupné: "+e.getMessage()+"\n"+forecastUrl));}
  }
 
  String elwisNotices(){
