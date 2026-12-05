@@ -9,11 +9,16 @@ import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
 public class MainActivity extends Activity {
+ 
+ final ThreadLocal<Long> sourceDeadline=new ThreadLocal<>();
+ int remainingMs(){Long end=sourceDeadline.get();long left=end==null?15000:end-android.os.SystemClock.elapsedRealtime();if(left<=0)throw new IllegalStateException("Source timeout");return (int)Math.min(15000,left);}
+ String boundedDirect(int group,String place){sourceDeadline.set(android.os.SystemClock.elapsedRealtime()+15000);try{return direct(group,place);}finally{sourceDeadline.remove();}}
+ void closeBrowser(){runOnUiThread(()->{if(browser!=null){browser.stopLoading();browser.destroy();browser=null;}});}
  final StringBuffer diagnostics=new StringBuffer();
  void failure(String source,Exception e){diagnostics.append(source).append(": ").append(e.getClass().getSimpleName()).append(" — ").append(e.getMessage()).append("\n");android.util.Log.w("ApkaVoda",source,e);}
  String networkProbe(){
  String url="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/DUISBURG-RUHRORT/W/currentmeasurement.json";
- try{org.jsoup.Connection.Response response=Jsoup.connect(url).ignoreContentType(true).timeout(12000).execute();org.json.JSONObject m=new org.json.JSONObject(response.body());return "PEGELONLINE HTTP "+response.statusCode()+" — "+m.getString("timestamp")+" — "+m.getDouble("value")+" cm\n"+url;}
+ try{org.jsoup.Connection.Response response=Jsoup.connect(url).ignoreContentType(true).timeout(remainingMs()).execute();org.json.JSONObject m=new org.json.JSONObject(response.body());return "PEGELONLINE HTTP "+response.statusCode()+" — "+m.getString("timestamp")+" — "+m.getDouble("value")+" cm\n"+url;}
  catch(Exception e){failure(url,e);return "Test PEGELONLINE selhal: "+e.getClass().getSimpleName()+" — "+e.getMessage();}
  }
  final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -78,8 +83,8 @@ public class MainActivity extends Activity {
  for(int i:new int[]{1,2})for(int j:(i==1?new int[]{2,3,1}:new int[]{1})){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
- String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
- if(result.isEmpty())result="Údaje nedostupné.\n"+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ String result;try{result=boundedDirect(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
+ if(result.isEmpty())result=i==2?mgdDays(""):"";
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje")&&diagnostics.length()==0)getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains(key)&&!result.startsWith("Neověřený obsah zdroje"))result+="\nDílčí chyba načtení; předchozí uložený obsah zachován.\n"+cached(key);
  if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
@@ -91,8 +96,8 @@ public class MainActivity extends Activity {
  for(int i:new int[]{4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
- String result;try{result=direct(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
- if(result.isEmpty())result="Údaje nedostupné.\n"+ (getPreferences(0).contains(key)?"\n"+cached(key):"");
+ String result;try{result=boundedDirect(i,groups[i][j]);}catch(Exception e){failure(title,e);result="";}
+ if(result.isEmpty())result=i==2?mgdDays(""):"";
  else if(result.contains("https://")&&!result.startsWith("Neověřený obsah zdroje")&&diagnostics.length()==0)getPreferences(0).edit().putString(key,result).putLong(key+":time",System.currentTimeMillis()).apply();
  else if(getPreferences(0).contains(key)&&!result.startsWith("Neověřený obsah zdroje"))result+="\nDílčí chyba načtení; předchozí uložený obsah zachován.\n"+cached(key);
  if(result.startsWith("Neověřený obsah zdroje")&&getPreferences(0).contains(key))result+="\n"+cached(key);
@@ -107,7 +112,7 @@ public class MainActivity extends Activity {
  final String forecastUrl="https://www.elwis.de/DE/dynamisch/Wasserstaende/Pegelvorhersage:DUISBURG-RUHRORT";
  void loadDuisburgForecast(){
  try{
- Document d=Jsoup.connect(forecastUrl).timeout(15000).get();
+ Document d=Jsoup.connect(forecastUrl).timeout(remainingMs()).get();
  String all=d.body().text();
  java.util.regex.Matcher issue=java.util.regex.Pattern.compile("Vorhersagen und Abschätzungen vom:\\s*(\\d{2}\\.\\d{2}\\.\\d{4})\\s*um\\s*(\\d{2}:\\d{2})").matcher(all);
  if(!issue.find())throw new Exception("Datum vydání nenalezeno");
@@ -153,18 +158,18 @@ public class MainActivity extends Activity {
  String url="https://www.elwis.de/DE/dynamisch/Nfb/NfbSearch";
  Set<String> links=new LinkedHashSet<>();
  try{
- Document d=Jsoup.connect(url).timeout(15000).get();
+ Document d=Jsoup.connect(url).timeout(remainingMs()).get();
  for(Element a:d.select("a[href]"))if(a.absUrl("href").contains("NfbDetailview"))links.add(a.absUrl("href"));
  }catch(Exception e){failure("ELWIS registry",e);}
  try{
  // ELWIS detail pages can also be found via the public search index.
- Document search=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode("site:elwis.de/DE/dynamisch/Nfb/NfbDetailview Rhein Duisburg Schwelgern Wesel Emmerich Lobith","UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();
+ Document search=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode("site:elwis.de/DE/dynamisch/Nfb/NfbDetailview Rhein Duisburg Schwelgern Wesel Emmerich Lobith","UTF-8")).userAgent("Mozilla/5.0").timeout(remainingMs()).get();
  for(Element a:search.select("a.result__a")){try{String link=a.absUrl("href");String query=URI.create(link).getRawQuery();if(query!=null)for(String part:query.split("&"))if(part.startsWith("uddg="))link=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(link);if("https".equals(u.getScheme())&&("www.elwis.de".equals(u.getHost())||"elwis.de".equals(u.getHost()))&&u.getPath().contains("NfbDetailview"))links.add(link);}catch(Exception ignored){}}
  }catch(Exception e){failure("ELWIS index",e);}
  diagnostics.append("ELWIS: úplnost registru a stránkování nebyly ověřeny; výsledky vyhledávače nejsou úplný registr.\n");
  StringBuilder out=new StringBuilder();Set<String> ids=new HashSet<>();
  for(String link:links)try{
- Document d=Jsoup.connect(link).timeout(15000).get();
+ Document d=Jsoup.connect(link).timeout(remainingMs()).get();
  String value=d.body().wholeText();
  if(value.contains("Diese NfB ist abgelaufen")||!value.contains("Einzelansicht der Nachricht")||!value.contains("Wasserstraße Rhein:"))continue;
  boolean match=false;
@@ -211,12 +216,12 @@ public class MainActivity extends Activity {
  browser.loadUrl("https://www.vaarweginformatie.nl/frp/home");
  });
  try{
- String links=done.get(300,TimeUnit.SECONDS);
+ String links=done.get(remainingMs(),TimeUnit.MILLISECONDS);
  StringBuilder out=new StringBuilder();
  for(String url:links.split("\\n")){
  if(!url.startsWith("https://www.vaarweginformatie.nl/frp/nts/FTM/"))continue;
  try{
- Document d=Jsoup.connect(url).timeout(15000).get();
+ Document d=Jsoup.connect(url).timeout(remainingMs()).get();
  String value=d.body().wholeText().trim();
  if(!value.contains("Geldig van")||!value.contains("Vaarwegen"))value=renderNoticeDetail(url);
  if(!value.contains("Geldig van")||!value.contains("Vaarwegen")){diagnostics.append("NL: detail hlášení nebyl úplně načten: ").append(url).append("\n");continue;}
@@ -226,7 +231,7 @@ public class MainActivity extends Activity {
  }
  return out.length()==0?"":"Neověřená úplnost seznamu — "+new Date()+"\n"+out;
  }catch(Exception e){failure("WebView source timeout",e);return "";}
- finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ finally{done.complete("");closeBrowser();}
  }
 
  String renderNoticeDetail(String url){
@@ -241,10 +246,10 @@ public class MainActivity extends Activity {
  boolean started=false;
  @Override public void onPageFinished(android.webkit.WebView v,String u){if(!started){started=true;pollNoticeDetail(v,result,0);}}
  });
- result.whenComplete((v,e)->runOnUiThread(()->detail.destroy()));
+ result.whenComplete((v,e)->runOnUiThread(()->{detail.stopLoading();detail.destroy();}));
  detail.loadUrl(url);
  });
- try{return result.get(35,TimeUnit.SECONDS);}catch(Exception e){failure("Rendered notice "+url,e);return "";}finally{result.complete("");}
+ try{return result.get(remainingMs(),TimeUnit.MILLISECONDS);}catch(Exception e){failure("Rendered notice "+url,e);return "";}finally{result.complete("");}
  }
  void pollNoticeDetail(android.webkit.WebView view,CompletableFuture<String> result,int attempt){
  if(result.isDone())return;
@@ -280,7 +285,7 @@ public class MainActivity extends Activity {
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->poll(view,done,place,attempt+1,collected),2500);
  });
  }
- String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(15000).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){failure("Vyhledávání",ignored);}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(15000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
+ String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(remainingMs()).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(remainingMs()).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){failure("Vyhledávání",ignored);}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(remainingMs()).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(remainingMs()).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
 
 
  void renderMarine(String title,String raw){
@@ -312,9 +317,9 @@ public class MainActivity extends Activity {
  android.webkit.WebView w=new android.webkit.WebView(this);
  w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.getSettings().setAllowFileAccess(false);w.getSettings().setAllowContentAccess(false);
  w.setWebViewClient(new android.webkit.WebViewClient(){boolean started=false;@Override public void onPageFinished(android.webkit.WebView v,String u){if(!started){started=true;pollPort(v,place,done,0,false);}}});
- done.whenComplete((v,e)->runOnUiThread(()->w.destroy()));w.loadUrl(url);
+ done.whenComplete((v,e)->runOnUiThread(()->{w.stopLoading();w.destroy();}));w.loadUrl(url);
  });
- try{return done.get(45,TimeUnit.SECONDS)+"\n"+url;}catch(Exception e){failure("Port of Rotterdam "+place,e);return "Proudění nedostupné.\n"+url;}finally{done.complete("");}
+ try{return done.get(remainingMs(),TimeUnit.MILLISECONDS)+"\n"+url;}catch(Exception e){failure("Port of Rotterdam "+place,e);return "";}finally{done.complete("");}
  }
  void pollPort(android.webkit.WebView w,String place,CompletableFuture<String> done,int n,boolean selected){
  if(done.isDone())return;if(n>=18){done.complete("Publikované údaje proudění nebyly rozpoznány.");return;}
@@ -328,7 +333,7 @@ public class MainActivity extends Activity {
  String stationLabel=station.equals(place)?"":"Náhradní vodočet na Oude Maas: "+station+" (nikoli přímo Spijkenisserbrug).\n";
  String url="https://waterberichtgeving.rws.nl/dynamisch/hwlwtabel/rijnmaasmonding_long.html";
  try{
- Document d=Jsoup.connect(url).timeout(15000).get();StringBuilder header=new StringBuilder(),rows=new StringBuilder();boolean selected=false,seen=false;
+ Document d=Jsoup.connect(url).timeout(remainingMs()).get();StringBuilder header=new StringBuilder(),rows=new StringBuilder();boolean selected=false,seen=false;
  for(Element row:d.select("tr")){
  String line=row.select("td,th").eachText().stream().collect(java.util.stream.Collectors.joining(" | "));
  String normalized=line.replace('\u00a0',' ').trim();
@@ -349,7 +354,7 @@ public class MainActivity extends Activity {
  String germanGauge(){
  String url="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/DUISBURG-RUHRORT.json?includeCurrentMeasurement=true&includeTimeseries=true";
  try{
- String raw=Jsoup.connect(url).ignoreContentType(true).timeout(15000).execute().body();
+ String raw=Jsoup.connect(url).ignoreContentType(true).timeout(remainingMs()).execute().body();
  org.json.JSONObject station=new org.json.JSONObject(raw);
  org.json.JSONObject m=station.optJSONObject("currentMeasurement");
  if(m==null){org.json.JSONArray ts=station.optJSONArray("timeseries");if(ts!=null)for(int k=0;k<ts.length();k++){org.json.JSONObject t=ts.getJSONObject(k);if("W".equals(t.optString("shortname")))m=t.optJSONObject("currentMeasurement");}}
@@ -362,7 +367,7 @@ public class MainActivity extends Activity {
  String elwisGauge(String place,boolean forecast){
  String station=place.equals("Nijmegen")?"NIJMEGEN%20HAVEN":place.toUpperCase(Locale.ROOT);
  String url="https://www.elwis.de/DE/dynamisch/Wasserstaende/"+(forecast?"Pegelvorhersage:":"Pegeleinzeln:")+station;
- try{Document d=Jsoup.connect(url).timeout(15000).get();StringBuilder out=new StringBuilder();
+ try{Document d=Jsoup.connect(url).timeout(remainingMs()).get();StringBuilder out=new StringBuilder();
  for(Element table:d.select("table")){String value=table.text();if(!value.contains("Pegel "+station.replace("%20"," "))||!value.contains("Uhr")||!value.matches("(?s).*\\d{2}:\\d{2}:\\d{2}.*"))continue;
  for(Element row:table.select("tr")){String line=String.join(" | ",row.select("td,th").eachText());if(!line.replace("|","").trim().isEmpty())out.append(line).append("\n");}break;}
  if(out.length()==0)return "";String bodyText=d.body().wholeText();for(String line:bodyText.split("\\n"))if(line.contains("Vorhersagen und Abschätzungen vom")||line.contains("alle Pegel-Angaben"))out.append(line.trim()).append("\n");
@@ -385,9 +390,9 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(65,TimeUnit.SECONDS);return value.isEmpty()?"":url+"\n"+value+"\nRWS: vodní výška v cm NAP. Číselná předpověď 24/48/72 h zatím neověřena.";}
+ try{String value=done.get(remainingMs(),TimeUnit.MILLISECONDS);return value.isEmpty()?"":url+"\n"+value+"\nRWS: vodní výška v cm NAP. Číselná předpověď 24/48/72 h zatím neověřena.";}
  catch(Exception e){failure(url,e);return "";}
- finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ finally{done.complete("");closeBrowser();}
  }
  void pollRwsGauge(android.webkit.WebView view,CompletableFuture<String> done,String place,int attempt){
  if(done.isDone()||view!=browser)return;
@@ -408,7 +413,7 @@ public class MainActivity extends Activity {
  String weather48(String place){
  double lat=51.95,lon=4.14;if(place.equals("Duisburg")){lat=51.45;lon=6.73;}else if(place.equals("Hoek van Holland")){lat=51.98;lon=4.13;}else if(place.equals("Rozenburg")){lat=51.90;lon=4.25;}
  String url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&hourly=temperature_2m,precipitation,weather_code,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FAmsterdam&forecast_days=3";
- try{org.json.JSONObject h=new org.json.JSONObject(Jsoup.connect(url).ignoreContentType(true).timeout(15000).execute().body()).getJSONObject("hourly");org.json.JSONArray times=h.getJSONArray("time");java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));long now=System.currentTimeMillis();StringBuilder out=new StringBuilder("Modelová předpověď na 48 h\n");String[] dirs={"S","SSV","SV","VSV","V","VJV","JV","JJV","J","JJZ","JZ","ZJZ","Z","ZSZ","SZ","SSZ"};double[] thresholds={1,6,12,20,29,39,50,62,75,89,103,118};for(int i=0;i<times.length();i++){String t=times.getString(i);long ts=fmt.parse(t).getTime();if(ts<now||ts>now+172800000L)continue;int hour=Integer.parseInt(t.substring(11,13));if(hour%6!=0&&out.length()>40)continue;double speed=h.getJSONArray("wind_speed_10m").optDouble(i);int b=0;while(b<thresholds.length&&speed>=thresholds[b])b++;double dir=h.getJSONArray("wind_direction_10m").optDouble(i);int wc=h.getJSONArray("weather_code").optInt(i,-1);out.append(t.replace('T',' ')).append(" ").append(hour<6?"Noc":hour<12?"Ráno":hour<18?"Odpoledne":"Večer").append("\n").append(h.getJSONArray("temperature_2m").optString(i)).append(" °C | vítr ").append(Double.isNaN(dir)?"?":dirs[((int)Math.round(dir/22.5))%16]).append(" ").append(Double.isNaN(speed)?"?":b).append(" Bft | nárazy ").append(h.getJSONArray("wind_gusts_10m").optString(i)).append(" km/h\nSrážky ").append(h.getJSONArray("precipitation").optString(i)).append(" mm/h | dohlednost ").append(h.getJSONArray("visibility").optString(i)).append(" m | mlha ").append(wc==45||wc==48?"ano":wc<0?"nedostupné":"neindikována").append("\n\n");}return out+"\n"+url;}catch(Exception e){failure("Open-Meteo",e);return "";}
+ try{org.json.JSONObject h=new org.json.JSONObject(Jsoup.connect(url).ignoreContentType(true).timeout(remainingMs()).execute().body()).getJSONObject("hourly");org.json.JSONArray times=h.getJSONArray("time");java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));long now=System.currentTimeMillis();StringBuilder out=new StringBuilder("Modelová předpověď na 48 h\n");String[] dirs={"S","SSV","SV","VSV","V","VJV","JV","JJV","J","JJZ","JZ","ZJZ","Z","ZSZ","SZ","SSZ"};double[] thresholds={1,6,12,20,29,39,50,62,75,89,103,118};for(int i=0;i<times.length();i++){String t=times.getString(i);long ts=fmt.parse(t).getTime();if(ts<now||ts>now+172800000L)continue;int hour=Integer.parseInt(t.substring(11,13));if(hour%6!=0&&out.length()>40)continue;double speed=h.getJSONArray("wind_speed_10m").optDouble(i);int b=0;while(b<thresholds.length&&speed>=thresholds[b])b++;double dir=h.getJSONArray("wind_direction_10m").optDouble(i);int wc=h.getJSONArray("weather_code").optInt(i,-1);out.append(t.replace('T',' ')).append(" ").append(hour<6?"Noc":hour<12?"Ráno":hour<18?"Odpoledne":"Večer").append("\n").append(h.getJSONArray("temperature_2m").optString(i)).append(" °C | vítr ").append(Double.isNaN(dir)?"?":dirs[((int)Math.round(dir/22.5))%16]).append(" ").append(Double.isNaN(speed)?"?":b).append(" Bft | nárazy ").append(h.getJSONArray("wind_gusts_10m").optString(i)).append(" km/h\nSrážky ").append(h.getJSONArray("precipitation").optString(i)).append(" mm/h | dohlednost ").append(h.getJSONArray("visibility").optString(i)).append(" m | mlha ").append(wc==45||wc==48?"ano":wc<0?"nedostupné":"neindikována").append("\n\n");}return out+"\n"+url;}catch(Exception e){failure("Open-Meteo",e);return "";}
  }
 
  String mgd(){
@@ -427,9 +432,9 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(60,TimeUnit.SECONDS);return mgdDays(value)+"\n"+url;}
- catch(Exception e){failure("Vaarweginformatie MGD",e);return "";}
- finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ try{String value=done.get(remainingMs(),TimeUnit.MILLISECONDS);return mgdDays(value)+"\n"+url;}
+ catch(Exception e){failure("Vaarweginformatie MGD",e);return mgdDays("");}
+ finally{done.complete("");closeBrowser();}
  }
  void pollMgd(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
  if(done.isDone()||view!=browser)return;
@@ -457,9 +462,9 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(40,TimeUnit.SECONDS);return value.isEmpty()?"":"Weeronline — zveřejněná předpověď\n"+value+"\n"+url;}
+ try{String value=done.get(remainingMs(),TimeUnit.MILLISECONDS);return value.isEmpty()?"":"Weeronline — zveřejněná předpověď\n"+value+"\n"+url;}
  catch(Exception e){failure("Weeronline",e);return "";}
- finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
+ finally{done.complete("");closeBrowser();}
  }
  void pollWeather(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
  if(done.isDone()||view!=browser)return;
@@ -485,7 +490,7 @@ public class MainActivity extends Activity {
  else urls=new String[]{"https://waterberichtgeving.rws.nl/dynamisch/hwlwtabel/rijnmaasmonding_long.html"};
  StringBuilder out=new StringBuilder();
  for(String url:urls){try{
- Document doc=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(12000).get();
+ Document doc=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(remainingMs()).get();
  Element main=doc.selectFirst("main, article, [role=main]");if(main==null)main=doc.body();
  main.select("script,style,nav,footer").remove();
  String value=main.wholeText().trim();
