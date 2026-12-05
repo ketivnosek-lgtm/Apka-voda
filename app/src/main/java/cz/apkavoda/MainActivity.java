@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
  final String value=result;final int section=i;final String place=groups[i][j];runOnUiThread(()->{if(section==1)showGauge(place,value);else show(title,value);});
  }
  loadDuisburgForecast();
- runOnUiThread(()->{for(String p:new String[]{"Hoek van Holland","Hartelmond","Spijkenisse","Harmsenbrug"})show(p+" – proudění","Rychlost, směr a čas obratu: zatím nedostupné.\nhttps://weather-tide.portofrotterdam.com/");});
+ for(String p:new String[]{"Hoek van Holland","Hartelmond","Spijkenisse","Harmsenbrug"}){final String place=p;final String result=portCurrent(p);runOnUiThread(()->show(place+" – proudění",result));}
  for(int i:new int[]{4,3})for(int j=1;j<groups[i].length;j++){
  diagnostics.setLength(0);String key=i+":"+j,title=groups[i][0]+" — "+groups[i][j];
  runOnUiThread(()->status.setText("Načítám: "+title));
@@ -281,6 +281,25 @@ public class MainActivity extends Activity {
  });
  }
  String search(String q){StringBuilder out=new StringBuilder();try{Document d=Jsoup.connect("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a.result__a")){try{String url=a.absUrl("href");String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("uddg="))url=URLDecoder.decode(part.substring(5),"UTF-8");URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).timeout(15000).maxBodySize(3000000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){failure("Vyhledávání",ignored);}}}catch(Exception ignored){}if(out.length()==0){try{Document d=Jsoup.connect("https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")).userAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36").timeout(15000).get();Set<String> seen=new HashSet<>();for(Element a:d.select("a[href]")){try{String url=a.absUrl("href");if(url.contains("/url?")){String raw=URI.create(url).getRawQuery();if(raw!=null)for(String part:raw.split("&"))if(part.startsWith("q=")||part.startsWith("url=")){url=URLDecoder.decode(part.substring(part.indexOf("=")+1),"UTF-8");break;}}URI u=URI.create(url);if(!"https".equals(u.getScheme())||!official(u.getHost())||!seen.add(url))continue;Document page=Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(15000).get();Element main=page.selectFirst("main, article, [role=main]");if(main==null)main=page.body();main.select("script,style,nav,footer").remove();String value=main.wholeText().trim();if(!value.isEmpty())out.append("Neověřený obsah zdroje — ").append(new Date()).append("\n").append(url).append("\n").append(value).append("\n\n");if(seen.size()>=3)break;}catch(Exception ignored){}}}catch(Exception ignored){}}return out.toString();}
+
+ String portCurrent(String place){
+ String url="https://weather-tide.portofrotterdam.com/";
+ CompletableFuture<String> done=new CompletableFuture<>();
+ runOnUiThread(()->{
+ android.webkit.WebView w=new android.webkit.WebView(this);
+ w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.getSettings().setAllowFileAccess(false);w.getSettings().setAllowContentAccess(false);
+ w.setWebViewClient(new android.webkit.WebViewClient(){boolean started=false;@Override public void onPageFinished(android.webkit.WebView v,String u){if(!started){started=true;pollPort(v,place,done,0,false);}}});
+ done.whenComplete((v,e)->runOnUiThread(()->w.destroy()));w.loadUrl(url);
+ });
+ try{return done.get(45,TimeUnit.SECONDS)+"\n"+url;}catch(Exception e){failure("Port of Rotterdam "+place,e);return "Proudění nedostupné.\n"+url;}finally{done.complete("");}
+ }
+ void pollPort(android.webkit.WebView w,String place,CompletableFuture<String> done,int n,boolean selected){
+ if(done.isDone())return;if(n>=18){done.complete("Publikované údaje proudění nebyly rozpoznány.");return;}
+ String station=org.json.JSONObject.quote(place.equals("Spijkenisse")?"Spijkenissebrug":place);
+ String js="(function(){let name="+station+";let nodes=Array.from(document.querySelectorAll('button,a,[role=tab],option'));let el=nodes.find(x=>(x.innerText||x.textContent||'').trim().toLowerCase()===name.toLowerCase());if(!"+selected+"&&el){if(el.tagName==='OPTION'){el.parentElement.value=el.value;el.parentElement.dispatchEvent(new Event('change',{bubbles:true}));}else el.click();return JSON.stringify({selected:true});}let tables=Array.from(document.querySelectorAll('table')).map(t=>({head:t.innerText,rows:Array.from(t.querySelectorAll('tr')).map(r=>Array.from(r.querySelectorAll('th,td')).map(c=>c.innerText.trim()))}));return JSON.stringify({selected:false,tables:tables});})()";
+ w.evaluateJavascript(js,raw->{boolean next=selected;try{Object decoded=new org.json.JSONTokener(raw).nextValue();org.json.JSONObject data=new org.json.JSONObject(String.valueOf(decoded));next=selected||data.optBoolean("selected");if(selected){org.json.JSONArray tables=data.optJSONArray("tables");StringBuilder out=new StringBuilder();java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));fmt.setLenient(false);long now=System.currentTimeMillis();if(tables!=null)for(int i=0;i<tables.length();i++){org.json.JSONObject t=tables.getJSONObject(i);String head=t.optString("head").toLowerCase(Locale.ROOT);if(!(head.contains("stroom")||head.contains("current")||head.contains("kentering")))continue;org.json.JSONArray rows=t.getJSONArray("rows");for(int j=0;j<rows.length();j++){org.json.JSONArray row=rows.getJSONArray(j);String line="";for(int k=0;k<row.length();k++)line+=(k==0?"":" | ")+row.optString(k);java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d{2}-\\d{2}-\\d{4})\\s*(?:\\|\\s*)?(\\d{2}:\\d{2})").matcher(line);if(m.find()){long ts=fmt.parse(m.group(1)+" "+m.group(2)).getTime();if(ts>=now&&ts<=now+172800000L)out.append(line).append("\n");}}}if(out.length()>0){done.complete("Publikované řádky proudění (48 h; původní jednotky a směr):\n"+out);return;}}}catch(Exception e){failure("Port DOM",e);}final boolean s=next;new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollPort(w,place,done,n+1,s),2000);});
+ }
+
  String tide(String place){
  String station=place.equals("Oude Maas Spijkenisserbrug")?"Goidschalxoord":place;
  String stationLabel=station.equals(place)?"":"Náhradní vodočet na Oude Maas: "+station+" (nikoli přímo Spijkenisserbrug).\n";
