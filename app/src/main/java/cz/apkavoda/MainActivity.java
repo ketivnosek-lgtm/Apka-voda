@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
  }
  if(rows.toString().matches("(?s).*\\d{2}-\\d{2}-\\d{4}.*")){
  StringBuilder compact=new StringBuilder();java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm",Locale.ROOT);fmt.setTimeZone(TimeZone.getTimeZone("Europe/Amsterdam"));long now=System.currentTimeMillis();
- for(String line:rows.toString().split("\\n")){String[] a=line.split("\\s*\\|\\s*");if(a.length<3||!a[0].matches("\\d{2}-\\d{2}-\\d{4}"))continue;try{long when=fmt.parse(a[0]+" "+a[1]).getTime();if(when>=now&&when<=now+172800000L)compact.append(a[0]).append(" ").append(a[1]).append(" | ").append(a[2]).append(" cm NAP\\n");}catch(Exception ignored){}}
+ for(String line:rows.toString().split("\\n")){String[] a=line.split("\\s*\\|\\s*");if(a.length<3||!a[0].matches("\\d{2}-\\d{2}-\\d{4}"))continue;try{long when=fmt.parse(a[0]+" "+a[1]).getTime();if(when>=now&&when<=now+172800000L)compact.append(a[0]).append(" ").append(a[1]).append(" | ").append(a[2]).append(" cm NAP\n");}catch(Exception ignored){}}
  if(compact.length()>0)return stationLabel+compact+url;
  }
  }catch(Exception e){failure("Tide",e);}return "";
@@ -317,7 +317,7 @@ public class MainActivity extends Activity {
  });
  browser.loadUrl(url);
  });
- try{String value=done.get(60,TimeUnit.SECONDS);return value.isEmpty()?"":value+"\nPředpověď na další den: pouze pokud je uvedena ve zdroji.\n"+url;}
+ try{String value=done.get(60,TimeUnit.SECONDS);return value.isEmpty()?"":value+"\nPředpověď na další den: samostatná hodnota zatím neověřena.\n"+url;}
  catch(Exception e){failure("Vaarweginformatie MGD",e);return "";}
  finally{done.complete("");runOnUiThread(()->{if(browser!=null){browser.destroy();browser=null;}});}
  }
@@ -353,10 +353,10 @@ public class MainActivity extends Activity {
  }
  void pollWeather(android.webkit.WebView view,CompletableFuture<String> done,int attempt){
  if(done.isDone()||view!=browser)return;
- String script="(function(){let t=document.body?document.body.innerText:'';let out=[];for(let pair of [['Het komende uur','Weer vandaag'],['Weer vandaag','Neerslagradar'],['5 dagen weersverwachting','14-daagse weersverwachting']]){let a=t.indexOf(pair[0]),b=t.indexOf(pair[1],a+pair[0].length);if(a>=0&&b>a&&b-a<3500)out.push(t.slice(a,b).trim());}return out.join('\\n\\n');})()";
+ String script="(function(){let t=document.body?document.body.innerText:'';let out=[];let today=t.indexOf('Weer vandaag'),next=t.indexOf('5 dagen weersverwachting',today);if(today<0||next<0)return '';let s=t.slice(today,next);let dirs={oost:'V',oostzuidoost:'VJV',oostnoordoost:'VSV',west:'Z',westzuidwest:'ZJZ',zuid:'J',noord:'S',zuidwest:'JZ',zuidoost:'JV',noordwest:'SZ',noordoost:'SV'};function compact(x){let temp=x.match(/-?\\d+°/g)||[],wind=x.match(/Wind vanuit (?:data_wind_direction_long_)?([a-z]+),\\s*(\\d+)\\s*beaufort/i),rain=x.match(/\\d+(?:[,.]\\d+)?\\s*mm/),fog=x.match(/(?:mist|zichtbaarheid|zicht|nevel)[^\\n]*/i);return [temp.join(' / '),wind?'vítr '+(dirs[wind[1]]||wind[1])+' '+wind[2]+' Bft':'',rain?rain[0]:'',fog?fog[0]:''].filter(Boolean).join(' | ');}let re=/(Ochtend|Middag|Avond|Nacht)\\s*([\\s\\S]*?)(?=Ochtend|Middag|Avond|Nacht|Bekijk|$)/g;let names={Ochtend:'Ráno',Middag:'Odpoledne',Avond:'Večer',Nacht:'Noc'};for(let m of s.matchAll(re)){let v=compact(m[2]);if(v)out.push(names[m[1]]+': '+v);}let days=t.slice(next);let matches=[...days.matchAll(/(?:^|\\n)(Ma|Di|Wo|Do|Vr|Za|Zo)\\s*\\n\\s*(\\d{1,2}\\s+[a-z]{3})\\s*\\n([\\s\\S]*?)(?=\\n(?:Ma|Di|Wo|Do|Vr|Za|Zo)\\s*\\n|$)/gi)];if(matches.length>1){let v=compact(matches[1][3]);if(v)out.push('Zítra '+matches[1][2]+': '+v);}return out.length?'Dnes\\n'+out.join('\\n')+'\\nDohlednost a mlha: pokud neuvedeno, údaj nedostupný.':'';})()";
  view.evaluateJavascript(script,raw->{
  if(done.isDone())return;
- try{String v=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(v.contains("Weer vandaag")&&v.contains("5 dagen weersverwachting")&&v.contains("°")){done.complete(v.replace("Het komende uur","Nejbližší hodina").replace("Weer vandaag","Dnes").replace("5 dagen weersverwachting","Výhled na 5 dní").replace("Ochtend","Ráno").replace("Middag","Odpoledne").replace("Avond","Večer").replace("Nacht","Noc"));return;}}catch(Exception ignored){}
+ try{String v=String.valueOf(new org.json.JSONTokener(raw).nextValue());if(v.startsWith("Dnes")&&v.contains("°")){done.complete(v);return;}}catch(Exception ignored){}
  if(attempt>=15){done.complete("");return;}
  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->pollWeather(view,done,attempt+1),2000);
  });
