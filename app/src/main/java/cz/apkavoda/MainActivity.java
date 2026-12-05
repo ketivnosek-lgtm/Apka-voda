@@ -26,7 +26,17 @@ public class MainActivity extends Activity {
  final String[] terms={"scheepvaartberichten ELWIS vaarweginformatie","waterstand pegel voorspelling","Rijkswaterstaat MGD","weer wind verwachting KNMI DWD","getij hoogwater laagwater voorspelling Rijkswaterstaat"};
  android.webkit.WebView browser;
  LinearLayout body; Button button; TextView status;
- public void onCreate(Bundle b){super.onCreate(b); ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setBackgroundColor(0xff000000);s.setBackgroundColor(0xff000000);body.setPadding(24,Math.round(64*getResources().getDisplayMetrics().density),24,24);s.addView(body);button=new Button(this);button.setText("Vyhledat informace");body.addView(button);status=new TextView(this);status.setTextColor(0xffffffff);body.addView(status);setContentView(s);for(int j:new int[]{2,3,1})showGauge(groups[1][j],cached("1:"+j));for(int i=2;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());refresh();}
+ final String[] pages={"Duisburg","Lobith","Nijmegen","Europoort","Hoek van Holland","Rozenburg","Hartelbrug","Spijkenisse","Moerdijk","Zdroje"};
+ final Map<String,LinearLayout> panels=new LinkedHashMap<>();
+ String activePage="Duisburg";
+ void selectPage(String name){activePage=name;for(String p:pages)panels.get(p).setVisibility(p.equals(name)?android.view.View.VISIBLE:android.view.View.GONE);}
+ LinearLayout panel(String title){for(String p:pages)if(!p.equals("Zdroje")&&title.contains(p))return panels.get(p);return panels.get("Zdroje");}
+ public void onCreate(Bundle b){super.onCreate(b);LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff000000);root.setPadding(16,Math.round(48*getResources().getDisplayMetrics().density),16,16);
+ button=new Button(this);button.setText("Vyhledat informace");root.addView(button);status=new TextView(this);status.setTextColor(0xffffffff);root.addView(status);
+ HorizontalScrollView tabs=new HorizontalScrollView(this);LinearLayout bar=new LinearLayout(this);tabs.addView(bar);root.addView(tabs);
+ ScrollView s=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);s.addView(body);root.addView(s,new LinearLayout.LayoutParams(-1,0,1));
+ for(String p:pages){Button tab=new Button(this);tab.setText(p);bar.addView(tab);tab.setOnClickListener(v->selectPage(p));LinearLayout page=new LinearLayout(this);page.setOrientation(1);panels.put(p,page);body.addView(page);}
+ setContentView(root);selectPage(activePage);for(int j:new int[]{2,3,1})showGauge(groups[1][j],cached("1:"+j));for(int i=2;i<groups.length;i++)for(int j=1;j<groups[i].length;j++)show(groups[i][0]+" — "+groups[i][j],cached(i+":"+j));button.setOnClickListener(v->refresh());refresh();}
  String cached(String key){String value=getPreferences(0).getString(key,"");if(value.isEmpty())return "Data nedostupná";long time=getPreferences(0).getLong(key+":time",0);return "Poslední uložený obsah (může být zastaralý), čas uložení: "+(time==0?"neznámý":new Date(time).toString())+"\n"+value;}
  void showGauge(String place,String value){
  String label=place.equals("Duisburg-Ruhrort")?"Duisburg":place;
@@ -34,11 +44,9 @@ public class MainActivity extends Activity {
  java.util.regex.Matcher m=java.util.regex.Pattern.compile(pattern).matcher(value);
  String reading="nedostupné";
  if(m.find()){String number=m.group(1).replaceFirst("[.,]0+$","");reading=number+" cm"+(place.equals("Duisburg-Ruhrort")?"":" NAP");if(value.contains("Poslední uložený obsah"))reading+=" (uloženo)";}
- TextView t=new TextView(this);t.setText(label+" — "+reading);t.setTextSize(20);t.setTextColor(0xff90caf9);t.setBackgroundColor(0xff202020);t.setPadding(12,10,12,10);body.addView(t);
+ TextView t=new TextView(this);t.setText(label+" — "+reading);t.setTextSize(20);t.setTextColor(0xff90caf9);t.setBackgroundColor(0xff202020);t.setPadding(12,10,12,10);panel(label).addView(t);
  }
- void show(String title,String value){TextView t=new TextView(this);t.setText(title+"\n"+value);t.setTextColor(0xffffffff);t.setLinkTextColor(0xff90caf9);t.setBackgroundColor(0xff202020);t.setPadding(12,16,12,16);t.setTextIsSelectable(true);Linkify.addLinks(t,Linkify.WEB_URLS);body.addView(t);
- if(value.contains("https://")){Button translate=new Button(this);translate.setText("Přeložit do češtiny");body.addView(translate);TextView translated=new TextView(this);translated.setTextIsSelectable(true);body.addView(translated);translate.setOnClickListener(v->{String lang=title.endsWith("— DE")||title.contains("Duisburg")||title.contains("Schwelgern")||title.contains("Rhein Grenze")?"de":"nl";translateText(value,lang,translated,translate);});}
- }
+ void show(String title,String value){String clean=value.replaceAll("https?://[^\\s]+","").trim();TextView t=new TextView(this);t.setText(title+"\n"+clean);t.setTextColor(0xffffffff);t.setBackgroundColor(0xff202020);t.setPadding(12,16,12,16);t.setTextIsSelectable(true);if(title.startsWith("MGD")){for(String p:new String[]{"Lobith","Nijmegen"}){TextView m=new TextView(this);m.setText(t.getText());m.setTextColor(0xffffffff);m.setPadding(12,16,12,16);panels.get(p).addView(m);}}else panel(title).addView(t);java.util.regex.Matcher links=java.util.regex.Pattern.compile("https?://[^\\s]+").matcher(value);while(links.find()){TextView link=new TextView(this);link.setText(title+"\n"+links.group());link.setTextColor(0xff90caf9);Linkify.addLinks(link,Linkify.WEB_URLS);panels.get("Zdroje").addView(link);}}
  void translateText(String original,String lang,TextView target,Button trigger){
  trigger.setEnabled(false);target.setText("Stahuji jazykový model nebo překládám…");
  com.google.mlkit.nl.translate.TranslatorOptions options=new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(lang).setTargetLanguage("cs").build();
@@ -64,7 +72,7 @@ public class MainActivity extends Activity {
  }
 
  void refresh(){
- button.setEnabled(false);while(body.getChildCount()>2)body.removeViewAt(2);
+ button.setEnabled(false);for(LinearLayout page:panels.values())page.removeAllViews();
  worker.execute(()->{
  try{
  for(int i:new int[]{1,2})for(int j:(i==1?new int[]{2,3,1}:new int[]{1})){
